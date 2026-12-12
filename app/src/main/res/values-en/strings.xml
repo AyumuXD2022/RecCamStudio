@@ -1,0 +1,84 @@
+<resources>
+    <string name="app_name">CamRecStudio</string>
+
+    <!-- Home -->
+    <string name="home_title">CamRecStudio</string>
+    <string name="home_subtitle">Record your screen with microphone</string>
+    <string name="record_screen">Record screen</string>
+    <string name="recent_recordings">Recent recordings</string>
+    <string name="no_player">No app available to play the video.</string>
+    <string name="stop_recording">Stop</string>
+    <string name="recording">Recording</string>
+    <string name="quality_summary">720p · 30 FPS · microphone</string>
+
+    <!-- Permissions -->
+    <string name="need_mic_permission">I need microphone permission to record audio.</string>
+    <string name="need_notif_permission">I need notification permission to show the ongoing recording.</string>
+    <string name="capture_denied">Screen capture permission was not granted.</string>
+
+    <!-- Audio options -->
+    <string name="audio">Audio</string>
+    <string name="mic_label">Microphone</string>
+    <string name="internal_audio_label">Internal audio</string>
+    <string name="audio_mic_internal">microphone + internal audio</string>
+    <string name="audio_none">no audio</string>
+
+    <!-- Settings -->
+    <string name="settings">Settings</string>
+    <string name="resolution">Resolution</string>
+    <string name="fps_label">Frames per second (FPS)</string>
+    <string name="bitrate_label">Bitrate (quality)</string>
+    <string name="bubble_label">Floating bubble</string>
+    <string name="bubble_desc">Floating controls over other apps</string>
+    <string name="facecam_label">Front camera overlay</string>
+    <string name="facecam_desc">Your face in a corner of the video</string>
+    <string name="facecam_soon">Coming soon</string>
+    <string name="overlay_needed">Enable the \"Display over other apps\" permission for the bubble.</string>
+    <string name="mute_mic">Mute</string>
+    <string name="unmute_mic">Unmute mic</string>
+
+    <!-- Service notification -->
+    <string name="notif_channel_name">Screen recording</string>
+    <string name="notif_title">CamRecStudio</string>
+    <string name="notif_recording">Recording the screen…</string>
+
+    <!-- Save notices -->
+    <string name="saved_toast">Video saved to Movies/CamRecStudio</string>
+    <string name="record_error">An error occurred while recording.</string>
+
+    <!-- Stream -->
+    <string name="go_live">Go live</string>
+    <string name="stream_title">Stream</string>
+    <string name="platform">Platform</string>
+    <string name="platform_youtube">YouTube</string>
+    <string name="platform_twitch">Twitch</string>
+    <string name="platform_facebook">Facebook</string>
+    <string name="platform_custom">Custom</string>
+    <string name="server_url">Server URL</string>
+    <string name="stream_key">Stream key</string>
+    <string name="paste">Paste</string>
+    <string name="remember_key">Remember key on this phone only</string>
+    <string name="start_stream">Start streaming</string>
+    <string name="need_key">Type or paste your stream key.</string>
+    <string name="need_server">Type the server URL.</string>
+    <string name="back">Back</string>
+
+    <!-- Live -->
+    <string name="live">LIVE</string>
+    <string name="connecting">Connecting…</string>
+    <string name="stop_stream">Stop</string>
+    <string name="stat_bitrate">Bitrate</string>
+    <string name="stat_fps">FPS</string>
+    <string name="stat_dropped">Dropped frames</string>
+
+    <!-- Streaming notification / errors -->
+    <string name="notif_stream_channel">Live streaming</string>
+    <string name="notif_streaming">Streaming live…</string>
+    <string name="auth_error">Wrong stream key.</string>
+    <string name="stream_failed">Could not connect: %1$s</string>
+
+    <!-- Support the project (Settings) -->
+    <string name="support_title">Support the project</string>
+    <string name="support_desc">CamRecStudio is free, ad-free and open source. If you find it useful, you can make a voluntary donation.</string>
+    <string name="support_link">Donate on Open Collective ›</string>
+</resources>

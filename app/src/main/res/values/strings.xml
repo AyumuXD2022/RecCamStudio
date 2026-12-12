@@ -1,0 +1,84 @@
+<resources>
+    <string name="app_name">CamRecStudio</string>
+
+    <!-- Inicio -->
+    <string name="home_title">CamRecStudio</string>
+    <string name="home_subtitle">Graba tu pantalla con micrófono</string>
+    <string name="record_screen">Grabar pantalla</string>
+    <string name="recent_recordings">Grabaciones recientes</string>
+    <string name="no_player">No hay app para reproducir el vídeo.</string>
+    <string name="stop_recording">Detener</string>
+    <string name="recording">Grabando</string>
+    <string name="quality_summary">720p · 30 FPS · micrófono</string>
+
+    <!-- Permisos -->
+    <string name="need_mic_permission">Necesito permiso del micrófono para grabar el audio.</string>
+    <string name="need_notif_permission">Necesito permiso de notificaciones para mostrar la grabación en curso.</string>
+    <string name="capture_denied">No se concedió el permiso para capturar la pantalla.</string>
+
+    <!-- Opciones de audio -->
+    <string name="audio">Audio</string>
+    <string name="mic_label">Micrófono</string>
+    <string name="internal_audio_label">Audio interno</string>
+    <string name="audio_mic_internal">micrófono + audio interno</string>
+    <string name="audio_none">sin audio</string>
+
+    <!-- Ajustes -->
+    <string name="settings">Ajustes</string>
+    <string name="resolution">Resolución</string>
+    <string name="fps_label">Cuadros por segundo (FPS)</string>
+    <string name="bitrate_label">Bitrate (calidad)</string>
+    <string name="bubble_label">Burbuja flotante</string>
+    <string name="bubble_desc">Controles flotantes por encima de otras apps</string>
+    <string name="facecam_label">Cámara frontal encima</string>
+    <string name="facecam_desc">Tu cara en una esquina del vídeo</string>
+    <string name="facecam_soon">Próximamente</string>
+    <string name="overlay_needed">Activa el permiso \"Mostrar sobre otras apps\" para la burbuja.</string>
+    <string name="mute_mic">Silenciar</string>
+    <string name="unmute_mic">Activar micrófono</string>
+
+    <!-- Notificación del servicio -->
+    <string name="notif_channel_name">Grabación de pantalla</string>
+    <string name="notif_title">CamRecStudio</string>
+    <string name="notif_recording">Grabando la pantalla…</string>
+
+    <!-- Avisos de guardado -->
+    <string name="saved_toast">Vídeo guardado en Movies/CamRecStudio</string>
+    <string name="record_error">Ocurrió un error al grabar.</string>
+
+    <!-- Transmitir -->
+    <string name="go_live">Transmitir en vivo</string>
+    <string name="stream_title">Transmitir</string>
+    <string name="platform">Plataforma</string>
+    <string name="platform_youtube">YouTube</string>
+    <string name="platform_twitch">Twitch</string>
+    <string name="platform_facebook">Facebook</string>
+    <string name="platform_custom">Personalizado</string>
+    <string name="server_url">URL del servidor</string>
+    <string name="stream_key">Clave de transmisión</string>
+    <string name="paste">Pegar</string>
+    <string name="remember_key">Recordar clave solo en este teléfono</string>
+    <string name="start_stream">Iniciar transmisión</string>
+    <string name="need_key">Escribe o pega tu clave de transmisión.</string>
+    <string name="need_server">Escribe la URL del servidor.</string>
+    <string name="back">Atrás</string>
+
+    <!-- En vivo -->
+    <string name="live">EN VIVO</string>
+    <string name="connecting">Conectando…</string>
+    <string name="stop_stream">Detener</string>
+    <string name="stat_bitrate">Bitrate</string>
+    <string name="stat_fps">FPS</string>
+    <string name="stat_dropped">Cuadros perdidos</string>
+
+    <!-- Notificación / errores de streaming -->
+    <string name="notif_stream_channel">Transmisión en vivo</string>
+    <string name="notif_streaming">Transmitiendo en vivo…</string>
+    <string name="auth_error">Clave de transmisión incorrecta.</string>
+    <string name="stream_failed">No se pudo conectar: %1$s</string>
+
+    <!-- Apoya el proyecto (Ajustes) -->
+    <string name="support_title">Apoya el proyecto</string>
+    <string name="support_desc">CamRecStudio es gratis, sin anuncios y de código abierto. Si te resulta útil, puedes hacer una donación voluntaria.</string>
+    <string name="support_link">Donar en Open Collective ›</string>
+</resources>

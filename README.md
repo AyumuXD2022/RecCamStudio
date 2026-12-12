@@ -1,0 +1,119 @@
+# CamRecStudio
+
+[Español](#español) · [English](#english)
+
+<p>
+  <img src="docs/screenshots/01-inicio.png" width="220" alt="Inicio / Home">
+  <img src="docs/screenshots/03-transmitir.png" width="220" alt="Transmitir / Go live">
+  <img src="docs/screenshots/02-ajustes.png" width="220" alt="Ajustes / Settings">
+</p>
+
+---
+
+## Español
+
+**CamRecStudio** es una app Android para **grabar la pantalla** y **transmitir en vivo** a YouTube, Twitch, Facebook o cualquier servidor RTMP/RTMPS, al estilo de OBS.
+
+### Principios
+
+- **Código abierto** bajo licencia **GPL-3.0**.
+- **Gratis**: sin anuncios y sin compras dentro de la app.
+- **Sin cuentas ni inicio de sesión**: para transmitir solo eliges la plataforma y pegas tu **clave de transmisión** (stream key).
+- **Sin servidores propios ni telemetría**: el video va directo de tu teléfono a la plataforma elegida y las grabaciones se quedan en tu teléfono.
+- **Sin librerías cerradas** (nada de Firebase, Crashlytics, Analytics ni SDKs de anuncios), pensada para F-Droid.
+- Se financia solo con donaciones voluntarias vía **Open Collective**.
+
+### Funciones
+
+- Grabación de pantalla a **MP4** (H.264 + AAC por hardware), guardada en `Movies/CamRecStudio`.
+- Transmisión en vivo **RTMP/RTMPS** con tu clave de transmisión.
+- **Micrófono**, **audio interno** (Android 10+) o la mezcla de ambos.
+- **Burbuja flotante** para pausar, silenciar el micrófono o detener.
+- **Cámara frontal** encima de la pantalla (facecam).
+- Panel en vivo con bitrate, FPS y cuadros perdidos.
+- Ajustes: resolución (720p/1080p), FPS (30/60), bitrate y orientación.
+- La clave de transmisión se guarda **solo en tu teléfono** (si tú lo eliges).
+
+### Servidores por defecto
+
+| Plataforma | Servidor |
+|---|---|
+| YouTube | `rtmp://a.rtmp.youtube.com/live2` |
+| Twitch | `rtmp://live.twitch.tv/app` |
+| Facebook | `rtmps://live-api-s.facebook.com:443/rtmp/` |
+| Personalizado | Cualquier URL RTMP/RTMPS |
+
+### Compilar
+
+Requisitos: Android Studio (o el SDK de Android) y JDK 17+.
+
+```bash
+git clone https://github.com/AyumuXD2022/RecCamStudio.git
+cd RecCamStudio
+./gradlew assembleDebug
+```
+
+El APK queda en `app/build/outputs/apk/debug/`. Requiere Android 7.0 (API 24) o superior.
+
+### Tecnología
+
+Kotlin · Jetpack Compose · `MediaProjection` · `MediaCodec` · [RootEncoder](https://github.com/pedroSG94/RootEncoder) (Apache-2.0) · `AudioPlaybackCaptureConfiguration`.
+
+### Licencia
+
+Este proyecto se distribuye bajo la licencia **GNU GPL v3.0**. Consulta el archivo [LICENSE](LICENSE).
+
+---
+
+## English
+
+**CamRecStudio** is an Android app to **record your screen** and **live stream** to YouTube, Twitch, Facebook or any RTMP/RTMPS server, OBS-style.
+
+### Principles
+
+- **Open source** under the **GPL-3.0** license.
+- **Free**: no ads and no in-app purchases.
+- **No accounts, no sign-in**: to go live, just pick the platform and paste your **stream key**.
+- **No own servers, no telemetry**: video goes straight from your phone to the chosen platform, and recordings stay on your phone.
+- **No proprietary libraries** (no Firebase, Crashlytics, Analytics or ad SDKs), built with F-Droid in mind.
+- Funded only by voluntary donations through **Open Collective**.
+
+### Features
+
+- Screen recording to **MP4** (hardware H.264 + AAC), saved to `Movies/CamRecStudio`.
+- **RTMP/RTMPS** live streaming with your stream key.
+- **Microphone**, **internal audio** (Android 10+) or both mixed.
+- **Floating bubble** to pause, mute the mic or stop.
+- **Front camera** overlay (facecam).
+- Live panel with bitrate, FPS and dropped frames.
+- Settings: resolution (720p/1080p), FPS (30/60), bitrate and orientation.
+- Your stream key is stored **only on your phone** (if you choose to).
+
+### Default servers
+
+| Platform | Server |
+|---|---|
+| YouTube | `rtmp://a.rtmp.youtube.com/live2` |
+| Twitch | `rtmp://live.twitch.tv/app` |
+| Facebook | `rtmps://live-api-s.facebook.com:443/rtmp/` |
+| Custom | Any RTMP/RTMPS URL |
+
+### Build
+
+Requirements: Android Studio (or the Android SDK) and JDK 17+.
+
+```bash
+git clone https://github.com/AyumuXD2022/RecCamStudio.git
+cd RecCamStudio
+./gradlew assembleDebug
+```
+
+The APK ends up in `app/build/outputs/apk/debug/`. Requires Android 7.0 (API 24) or newer.
+
+### Tech stack
+
+Kotlin · Jetpack Compose · `MediaProjection` · `MediaCodec` · [RootEncoder](https://github.com/pedroSG94/RootEncoder) (Apache-2.0) · `AudioPlaybackCaptureConfiguration`.
+
+### License
+
+This project is licensed under the **GNU GPL v3.0**. See the [LICENSE](LICENSE) file.

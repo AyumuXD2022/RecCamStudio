@@ -1,0 +1,173 @@
+package com.free.camrecstudio.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import com.free.camrecstudio.R
+import com.free.camrecstudio.streaming.StreamState
+import com.free.camrecstudio.ui.theme.Background
+import com.free.camrecstudio.ui.theme.Border
+import com.free.camrecstudio.ui.theme.RecordRed
+import com.free.camrecstudio.ui.theme.SelectionBlue
+import com.free.camrecstudio.ui.theme.Surface
+import com.free.camrecstudio.ui.theme.TextPrimary
+import com.free.camrecstudio.ui.theme.TextSecondary
+
+@Composable
+fun LiveScreen(
+    state: StreamState,
+    bitrateKbps: Int,
+    droppedFrames: Int,
+    fps: Int,
+    muted: Boolean,
+    onMute: () -> Unit,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isLive = state == StreamState.LIVE
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Background)
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        if (isLive) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(12.dp)
+                        .clip(CircleShape)
+                        .background(RecordRed)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    stringResource(R.string.live),
+                    color = RecordRed,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            LiveTimer()
+        } else {
+            Text(
+                stringResource(R.string.connecting),
+                color = TextSecondary,
+                fontSize = 18.sp
+            )
+        }
+
+        Spacer(Modifier.height(40.dp))
+
+        // Panel de estadísticas.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            StatBox(stringResource(R.string.stat_bitrate), "$bitrateKbps kbps")
+            StatBox(stringResource(R.string.stat_fps), fps.toString())
+            StatBox(stringResource(R.string.stat_dropped), droppedFrames.toString())
+        }
+
+        Spacer(Modifier.height(32.dp))
+
+        // Silenciar / activar micrófono.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (muted) RecordRed else Surface)
+                .border(1.dp, if (muted) RecordRed else SelectionBlue, RoundedCornerShape(14.dp))
+                .clickable { onMute() },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = stringResource(if (muted) R.string.unmute_mic else R.string.mute_mic),
+                color = if (muted) Color.White else SelectionBlue,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // Detener.
+        Button(
+            onClick = onStop,
+            colors = ButtonDefaults.buttonColors(containerColor = RecordRed),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+        ) {
+            Text(
+                stringResource(R.string.stop_stream),
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatBox(label: String, value: String) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(Surface)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        Text(value, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Text(label, color = TextSecondary, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun LiveTimer() {
+    var seconds by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(1000)
+            seconds += 1
+        }
+    }
+    val text = "%02d:%02d".format(seconds / 60, seconds % 60)
+    Text(text, color = TextPrimary, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+}
