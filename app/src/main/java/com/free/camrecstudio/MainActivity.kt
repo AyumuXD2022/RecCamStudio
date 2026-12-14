@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.util.DisplayMetrics
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -254,6 +255,13 @@ class MainActivity : ComponentActivity() {
                 screen == Screen.LIVE ->
                     screen = if (streamState == StreamState.FAILED) Screen.STREAM else Screen.HOME
             }
+        }
+
+        // Tecla o gesto "atrás" del sistema: desde Transmitir o Ajustes vuelve a Inicio,
+        // igual que el enlace "‹ Atrás". En Inicio y En vivo, Android hace lo normal
+        // (salir o mandar la app al fondo; la grabación/transmisión sigue en el servicio).
+        BackHandler(enabled = screen == Screen.STREAM || screen == Screen.SETTINGS) {
+            screen = Screen.HOME
         }
 
         val onMicChange: (Boolean) -> Unit = { micEnabled = it; mediaPrefs.micEnabled = it }
