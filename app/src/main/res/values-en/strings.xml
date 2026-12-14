@@ -127,4 +127,10 @@
     <string name="delete_message">It will be deleted from your phone. This can\'t be undone.</string>
     <string name="deleted_toast">Video deleted</string>
     <string name="delete_failed">Couldn\'t delete the video.</string>
+
+    <!-- Gallery permission -->
+    <string name="gallery_show_older">Also show older recordings ›</string>
+    <string name="gallery_choose_more">Choose more older recordings ›</string>
+    <string name="gallery_denied">Without that permission you only see recordings made by this installation. You can grant it in system Settings.</string>
+    <string name="need_storage_permission">I need storage permission to save the video in Movies/CamRecStudio.</string>
 </resources>

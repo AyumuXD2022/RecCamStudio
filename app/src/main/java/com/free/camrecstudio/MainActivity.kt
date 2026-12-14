@@ -58,6 +58,7 @@ import com.free.camrecstudio.capture.CaptureSettings
 import com.free.camrecstudio.capture.MediaPrefs
 import com.free.camrecstudio.capture.CaptureService
 import com.free.camrecstudio.capture.DeviceHealth
+import com.free.camrecstudio.recording.GalleryAccess
 import com.free.camrecstudio.recording.RecentRecordingsRepo
 import com.free.camrecstudio.security.SecretRedactor
 import com.free.camrecstudio.streaming.Platform
@@ -111,6 +112,11 @@ class MainActivity : ComponentActivity() {
     // Cambia cada vez que se borra un vídeo, para recargar "Grabaciones recientes".
     private var recentsVersion by mutableIntStateOf(0)
 
+    // Permiso de galería para ver grabaciones de instalaciones anteriores.
+    private lateinit var galleryLauncher:
+        androidx.activity.result.ActivityResultLauncher<Array<String>>
+    private var galleryAccess by mutableStateOf(GalleryAccess.NONE)
+
     // Se llama cuando vuelve del permiso de superposición (para activar la burbuja).
     private var onOverlayResult: (() -> Unit)? = null
 
@@ -157,17 +163,34 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        galleryLauncher = registerForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions()
+        ) {
+            galleryAccess = GalleryAccess.current(this)
+            if (galleryAccess == GalleryAccess.NONE) {
+                Toast.makeText(this, R.string.gallery_denied, Toast.LENGTH_LONG).show()
+            }
+            recentsVersion++ // recargar la lista con los vídeos que ahora vemos
+        }
+
         permissionLauncher = registerForActivityResult(
             ActivityResultContracts.RequestMultiplePermissions()
         ) { grants ->
             val micGranted = grants[Manifest.permission.RECORD_AUDIO] != false
-            if (micGranted) {
+            // Android 9 o menor: sin este permiso no se puede escribir en Movies/CamRecStudio.
+            val storageGranted = grants[Manifest.permission.WRITE_EXTERNAL_STORAGE] != false
+            if (!storageGranted) {
+                pendingEndpoint = null
+                Toast.makeText(this, R.string.need_storage_permission, Toast.LENGTH_LONG).show()
+            } else if (micGranted) {
                 requestScreenCapture()
             } else {
                 pendingEndpoint = null
                 Toast.makeText(this, R.string.need_mic_permission, Toast.LENGTH_LONG).show()
             }
         }
+
+        galleryAccess = GalleryAccess.current(this)
 
         enableEdgeToEdge()
         setContent {
@@ -296,6 +319,8 @@ class MainActivity : ComponentActivity() {
                     onShareRecording = { shareRecording(it) },
                     onDeleteRecording = { toDelete = it },
                     recentsVersion = recentsVersion,
+                    galleryAccess = galleryAccess,
+                    onRequestGallery = { requestGalleryAccess() },
                     qualitySummary = summary,
                     deviceHealth = deviceHealth,
                     modifier = pad
@@ -406,6 +431,13 @@ class MainActivity : ComponentActivity() {
         ) {
             needed.add(Manifest.permission.CAMERA)
         }
+        // Android 7–9: para guardar el MP4 en Movies/CamRecStudio hace falta este permiso.
+        if (record && Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            needed.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
 
         if (needed.isEmpty()) {
             requestScreenCapture()
@@ -444,6 +476,21 @@ class MainActivity : ComponentActivity() {
         } catch (e: Exception) {
             Toast.makeText(this, R.string.no_player, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // El usuario pudo cambiar el permiso de galería en los Ajustes del sistema.
+        val now = GalleryAccess.current(this)
+        if (now != galleryAccess) {
+            galleryAccess = now
+            recentsVersion++
+        }
+    }
+
+    /** Pide el permiso de galería (solo cuando el usuario toca el enlace). */
+    private fun requestGalleryAccess() {
+        galleryLauncher.launch(GalleryAccess.permissions())
     }
 
     /** Abre el menú "Compartir" de Android con el vídeo (solo se da permiso de lectura). */
@@ -560,6 +607,8 @@ fun HomeScreen(
     onShareRecording: (Uri) -> Unit,
     onDeleteRecording: (Uri) -> Unit,
     recentsVersion: Int,
+    galleryAccess: GalleryAccess,
+    onRequestGallery: () -> Unit,
     qualitySummary: String,
     deviceHealth: DeviceHealth?,
     modifier: Modifier = Modifier
@@ -688,6 +737,24 @@ fun HomeScreen(
                 onDelete = onDeleteRecording,
                 modifier = Modifier.fillMaxWidth()
             )
+
+            // Ver grabaciones de instalaciones anteriores (pide permiso de galería).
+            if (galleryAccess != GalleryAccess.FULL) {
+                Text(
+                    text = stringResource(
+                        if (galleryAccess == GalleryAccess.PARTIAL) R.string.gallery_choose_more
+                        else R.string.gallery_show_older
+                    ),
+                    color = SelectionBlue,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .align(Alignment.Start)
+                        .padding(top = 12.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onRequestGallery() }
+                        .padding(vertical = 8.dp, horizontal = 4.dp)
+                )
+            }
         }
     }
 }

@@ -26,6 +26,14 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
+    <!-- Ver grabaciones anteriores de Movies/CamRecStudio (las de otra instalación).
+         Solo se pide si el usuario toca "Mostrar también grabaciones anteriores". -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
     <!-- Burbuja flotante por encima de otras apps -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 

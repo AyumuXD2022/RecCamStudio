@@ -127,4 +127,10 @@
     <string name="delete_message">Se borrará del teléfono. No se puede deshacer.</string>
     <string name="deleted_toast">Vídeo borrado</string>
     <string name="delete_failed">No se pudo borrar el vídeo.</string>
+
+    <!-- Permiso de galería -->
+    <string name="gallery_show_older">Mostrar también grabaciones anteriores ›</string>
+    <string name="gallery_choose_more">Elegir más grabaciones anteriores ›</string>
+    <string name="gallery_denied">Sin ese permiso solo se ven las grabaciones hechas desde esta instalación. Puedes darlo en los Ajustes del sistema.</string>
+    <string name="need_storage_permission">Necesito permiso de almacenamiento para guardar el vídeo en Movies/CamRecStudio.</string>
 </resources>
