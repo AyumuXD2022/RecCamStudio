@@ -20,11 +20,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +49,7 @@ fun LiveScreen(
     errorMessage: String?,
     reducedBitrateKbps: Int?,
     deviceHealth: com.free.camrecstudio.capture.DeviceHealth?,
+    liveClock: com.free.camrecstudio.capture.ElapsedClock?,
     onMute: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier
@@ -87,7 +83,7 @@ fun LiveScreen(
                 )
             }
             Spacer(Modifier.height(12.dp))
-            LiveTimer()
+            LiveTimer(liveClock)
         } else if (streamLost) {
             Text(
                 stringResource(R.string.stream_lost_title),
@@ -210,14 +206,7 @@ private fun StatBox(label: String, value: String) {
 }
 
 @Composable
-private fun LiveTimer() {
-    var seconds by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            kotlinx.coroutines.delay(1000)
-            seconds += 1
-        }
-    }
-    val text = "%02d:%02d".format(seconds / 60, seconds % 60)
+private fun LiveTimer(clock: com.free.camrecstudio.capture.ElapsedClock?) {
+    val text = rememberElapsedText(clock)
     Text(text, color = TextPrimary, fontSize = 32.sp, fontWeight = FontWeight.Bold)
 }

@@ -32,15 +32,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -66,6 +65,7 @@ import com.free.camrecstudio.streaming.Platform
 import com.free.camrecstudio.streaming.StreamKeyStore
 import com.free.camrecstudio.streaming.StreamPrefs
 import com.free.camrecstudio.streaming.StreamState
+import com.free.camrecstudio.ui.rememberElapsedText
 import com.free.camrecstudio.ui.AudioOptions
 import com.free.camrecstudio.ui.DeviceWarningBanner
 import com.free.camrecstudio.ui.qualitySummary
@@ -89,7 +89,6 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** Pantallas de la app (navegación sencilla por estado). */
@@ -231,6 +230,7 @@ class MainActivity : ComponentActivity() {
         val deviceHealth by CaptureService.deviceHealth.collectAsState()
         val muted by CaptureService.isMuted.collectAsState()
         val streamError by CaptureService.errorMessage.collectAsState()
+        val liveClock by CaptureService.liveClock.collectAsState()
 
         // streamError ya viene sin claves; aun así lo filtramos otra vez.
         val failedMsg = stringResource(R.string.stream_failed, SecretRedactor.redact(streamError))
@@ -404,6 +404,7 @@ class MainActivity : ComponentActivity() {
                     errorMessage = streamError,
                     reducedBitrateKbps = reducedKbps,
                     deviceHealth = deviceHealth,
+                    liveClock = liveClock,
                     onMute = { sendCaptureAction(CaptureService.ACTION_MUTE_TOGGLE) },
                     onStop = { stopCaptureService() },
                     modifier = pad
@@ -774,14 +775,9 @@ private fun Spacer48() {
 
 @Composable
 private fun RecordingTimer() {
-    var seconds by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(1000)
-            seconds += 1
-        }
-    }
-    val text = "%02d:%02d".format(seconds / 60, seconds % 60)
+    // El tiempo sale del reloj del servicio: no se reinicia al salir y volver a la app.
+    val clock by CaptureService.recordingClock.collectAsState()
+    val text = rememberElapsedText(clock)
     Text(
         text = "● ${stringResource(R.string.recording)}  $text",
         color = RecordRed,

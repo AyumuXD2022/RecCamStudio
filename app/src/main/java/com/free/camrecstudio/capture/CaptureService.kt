@@ -185,6 +185,7 @@ class CaptureService : Service(), ConnectChecker {
                 val out = RecordingOutput(this)
                 output = out
                 stream.startRecord(out.path) { }
+                _recordingClock.value = ElapsedClock.startedNow()
                 _isRecording.value = true
             }
 
@@ -236,6 +237,7 @@ class CaptureService : Service(), ConnectChecker {
 
         _errorMessage.value = SecretRedactor.redact(reason)
         _streamState.value = StreamState.FAILED
+        _liveClock.value = null
         SafeLog.w(TAG, "Transmisión caída: $reason")
 
         if (_isRecording.value) {
@@ -292,6 +294,8 @@ class CaptureService : Service(), ConnectChecker {
 
         _isRecording.value = false
         _isPaused.value = false
+        _recordingClock.value = null
+        _liveClock.value = null
         _bitrateKbps.value = 0
         _droppedFrames.value = 0
         _isStreamingSession.value = false
@@ -412,6 +416,10 @@ class CaptureService : Service(), ConnectChecker {
         try {
             if (_isPaused.value) stream.resumeRecord() else stream.pauseRecord()
             _isPaused.value = !_isPaused.value
+            // El contador se detiene durante la pausa.
+            _recordingClock.value = _recordingClock.value?.let {
+                if (_isPaused.value) it.paused() else it.resumed()
+            }
             bubble?.update(_isMuted.value, _isPaused.value)
         } catch (e: Exception) {
             SafeLog.w(TAG, "No se pudo pausar/reanudar", e)
@@ -440,6 +448,8 @@ class CaptureService : Service(), ConnectChecker {
 
     override fun onConnectionSuccess() {
         _streamState.value = StreamState.LIVE
+        // El tiempo "en vivo" empieza en la primera conexión; una reconexión no lo reinicia.
+        _liveClock.compareAndSet(null, ElapsedClock.startedNow())
         // Tras conectar (o reconectar) el adaptador empieza de cero, al máximo.
         bitrateAdapter?.reset()
         mainHandler.post {
@@ -590,6 +600,14 @@ class CaptureService : Service(), ConnectChecker {
 
         private val _isPaused = MutableStateFlow(false)
         val isPaused: StateFlow<Boolean> = _isPaused
+
+        /** Reloj de la grabación (descuenta las pausas), o null si no se graba. */
+        private val _recordingClock = MutableStateFlow<ElapsedClock?>(null)
+        val recordingClock: StateFlow<ElapsedClock?> = _recordingClock
+
+        /** Reloj desde la primera conexión de la transmisión, o null si no está en vivo. */
+        private val _liveClock = MutableStateFlow<ElapsedClock?>(null)
+        val liveClock: StateFlow<ElapsedClock?> = _liveClock
 
         private val _isMuted = MutableStateFlow(false)
         val isMuted: StateFlow<Boolean> = _isMuted
