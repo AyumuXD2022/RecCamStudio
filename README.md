@@ -50,6 +50,14 @@
 | Kick | `rtmps://fa723fc1b171.global-contribute.live-video.net:443/app` (editable) |
 | Personalizado | Cualquier URL RTMP/RTMPS |
 
+### Probar la app y reportar fallos
+
+Cada teléfono es distinto, así que las pruebas en teléfonos reales ayudan mucho.
+
+- Sigue la [lista de pruebas](docs/PRUEBAS.md).
+- Si algo falla, abre un reporte con la plantilla [**"Reportar un fallo"**](https://github.com/AyumuXD2022/RecCamStudio/issues/new/choose). Incluye el modelo del teléfono y la versión de Android.
+- **Nunca** pegues tu clave de transmisión en un reporte.
+
 ### Compilar
 
 Requisitos: Android Studio (o el SDK de Android) y JDK 17+.
@@ -117,6 +125,14 @@ Este proyecto se distribuye bajo la licencia **GNU GPL v3.0**. Consulta el archi
 | Facebook | `rtmps://live-api-s.facebook.com:443/rtmp/` |
 | Kick | `rtmps://fa723fc1b171.global-contribute.live-video.net:443/app` (editable) |
 | Custom | Any RTMP/RTMPS URL |
+
+### Testing and bug reports
+
+Every phone is different, so testing on real phones helps a lot.
+
+- Follow the [test checklist](docs/TESTING.md).
+- If something fails, open a report with the [**"Report a bug"**](https://github.com/AyumuXD2022/RecCamStudio/issues/new/choose) template. Include your phone model and Android version.
+- **Never** paste your stream key into a report.
 
 ### Build
 

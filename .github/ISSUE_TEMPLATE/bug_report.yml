@@ -1,0 +1,141 @@
+name: "Reportar un fallo / Report a bug"
+description: "Algo no funciona como debería. / Something doesn't work as it should."
+title: "[Fallo / Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ¡Gracias por ayudar a mejorar CamRecStudio! / Thanks for helping improve CamRecStudio!
+
+        ⚠️ **Nunca pegues tu clave de transmisión** ni capturas o vídeos donde se vea. / **Never paste your stream key** or screenshots/videos where it is visible.
+
+        Si estás probando la app, usa la [lista de pruebas](https://github.com/AyumuXD2022/RecCamStudio/blob/main/docs/PRUEBAS.md) / If you're testing the app, use the [test checklist](https://github.com/AyumuXD2022/RecCamStudio/blob/main/docs/TESTING.md).
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: "¿Qué pasó? / What happened?"
+      description: "Describe el fallo. ¿Qué esperabas que pasara? / Describe the bug. What did you expect to happen?"
+      placeholder: "Ej.: Al detener la grabación, el vídeo no aparece en Grabaciones recientes. / E.g.: After stopping the recording, the video doesn't show up in Recent recordings."
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Pasos para repetirlo / Steps to reproduce"
+      description: "Lo que tocaste, en orden. / What you tapped, in order."
+      placeholder: |
+        1. Abrir la app / Open the app
+        2. Tocar "Grabar pantalla" / Tap "Record screen"
+        3. ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: "¿Cada cuánto pasa? / How often does it happen?"
+      options:
+        - "Siempre / Always"
+        - "A veces / Sometimes"
+        - "Solo una vez / Only once"
+    validations:
+      required: true
+
+  - type: input
+    id: phone
+    attributes:
+      label: "Marca y modelo del teléfono / Phone brand and model"
+      description: "Ajustes › Acerca del teléfono / Settings › About phone"
+      placeholder: "Ej. / E.g.: Samsung Galaxy A54, Xiaomi Redmi Note 12"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: android
+    attributes:
+      label: "Versión de Android / Android version"
+      options:
+        - "Android 7"
+        - "Android 8"
+        - "Android 9"
+        - "Android 10"
+        - "Android 11"
+        - "Android 12"
+        - "Android 13"
+        - "Android 14"
+        - "Android 15"
+        - "Android 16"
+        - "Android 17"
+        - "Otra / Other"
+    validations:
+      required: true
+
+  - type: input
+    id: app-version
+    attributes:
+      label: "Versión de la app / App version"
+      description: "Ajustes del sistema › Apps › CamRecStudio / System settings › Apps › CamRecStudio"
+      placeholder: "1.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: source
+    attributes:
+      label: "¿De dónde instalaste la app? / Where did you install the app from?"
+      options:
+        - "APK de GitHub / GitHub APK"
+        - "F-Droid"
+        - "La compilé yo / I built it myself"
+        - "Otro / Other"
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: "¿Qué estabas haciendo? / What were you doing?"
+      multiple: true
+      options:
+        - "Grabar / Recording"
+        - "Transmitir / Streaming"
+        - "Grabar y transmitir a la vez / Recording and streaming at once"
+        - "Ajustes / Settings"
+        - "Grabaciones recientes (reproducir, compartir, borrar) / Recent recordings (play, share, delete)"
+        - "Otra cosa / Something else"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: "Plataforma (si transmitías) / Platform (if streaming)"
+      multiple: true
+      options:
+        - "YouTube"
+        - "Twitch"
+        - "Facebook"
+        - "Kick"
+        - "Personalizado / Custom"
+
+  - type: input
+    id: settings
+    attributes:
+      label: "Ajustes usados / Settings used"
+      description: "Resolución, FPS, bitrate, orientación, audio, burbuja, cámara frontal. / Resolution, FPS, bitrate, orientation, audio, bubble, front camera."
+      placeholder: "Ej. / E.g.: 1080p · 60 FPS · 6 Mbps · Automática · Micrófono + audio interno"
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: "Algo más / Anything else"
+      description: "Capturas, vídeo corto, conexión (Wi‑Fi / datos), batería, si el teléfono estaba caliente… Revisa que no se vea tu clave. / Screenshots, a short video, connection (Wi‑Fi / mobile data), battery, whether the phone was hot… Make sure your key isn't visible."
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: "Privacidad / Privacy"
+      options:
+        - label: "Confirmo que este reporte **no** contiene mi clave de transmisión ni una URL con la clave. / I confirm this report does **not** contain my stream key or a URL with the key."
+          required: true
