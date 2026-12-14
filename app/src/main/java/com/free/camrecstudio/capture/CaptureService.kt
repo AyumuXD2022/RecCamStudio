@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
@@ -77,6 +78,18 @@ class CaptureService : Service(), ConnectChecker {
     private var alertedLowBattery = false
     private var alertedHeat = HeatLevel.NORMAL
 
+    /** Android cortó la captura de pantalla por su cuenta (llega en otro hilo). */
+    private val projectionStoppedCallback = object : MediaProjection.Callback() {
+        override fun onStop() {
+            mainHandler.post {
+                if (!stopping && genericStream != null) {
+                    SafeLog.w(TAG, "El sistema detuvo la captura de pantalla")
+                    stopAll(keepFailedState = false)
+                }
+            }
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -127,10 +140,11 @@ class CaptureService : Service(), ConnectChecker {
     ) {
         val settings = CaptureSettings(this)
         val useFacecam = settings.facecamEnabled && hasCameraPermission()
+        val useAudio = AudioSources.wantsAudio(MediaPrefs(this))
         val streaming = endpoint != null
         stopping = false
 
-        startForegroundWithNotification(useFacecam, notificationText(record, streaming))
+        startForegroundWithNotification(useFacecam, useAudio, notificationText(record, streaming))
 
         _streamState.value = if (streaming) StreamState.CONNECTING else StreamState.IDLE
         _errorMessage.value = null
@@ -159,7 +173,12 @@ class CaptureService : Service(), ConnectChecker {
             // Un único GenericStream = una única codificación para MP4 y RTMP.
             val stream = GenericStream(applicationContext, this, NoVideoSource(), audio.source)
             genericStream = stream
-            stream.changeVideoSource(ScreenSource(applicationContext, projection))
+            // Si Android corta la captura (botón "Dejar de compartir" de la barra de
+            // estado, bloquear el teléfono en Android 14+...), lo detenemos todo y
+            // guardamos el vídeo; si no, seguiría "grabando" una imagen congelada.
+            stream.changeVideoSource(
+                ScreenSource(applicationContext, projection, projectionStoppedCallback)
+            )
 
             val videoReady = stream.prepareVideo(
                 vWidth, vHeight, settings.videoBitrateBps,
@@ -184,7 +203,7 @@ class CaptureService : Service(), ConnectChecker {
             if (record) {
                 val out = RecordingOutput(this)
                 output = out
-                stream.startRecord(out.path) { }
+                out.startRecording(stream)
                 _recordingClock.value = ElapsedClock.startedNow()
                 _isRecording.value = true
             }
@@ -549,11 +568,16 @@ class CaptureService : Service(), ConnectChecker {
         manager.notify(NOTIFICATION_ID, buildNotification(text))
     }
 
-    private fun startForegroundWithNotification(withCamera: Boolean, text: String) {
+    private fun startForegroundWithNotification(
+        withCamera: Boolean,
+        withAudio: Boolean,
+        text: String
+    ) {
         val notification = buildNotification(text)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+            // El tipo "micrófono" exige el permiso de micrófono: solo si hay audio.
+            if (withAudio) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             if (withCamera) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
             startForeground(NOTIFICATION_ID, notification, type)
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

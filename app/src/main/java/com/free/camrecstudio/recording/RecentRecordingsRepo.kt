@@ -25,7 +25,10 @@ object RecentRecordingsRepo {
 
         // Filtramos por la carpeta según la versión de Android.
         val (selection, args) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            MediaStore.Video.Media.RELATIVE_PATH + " LIKE ?" to arrayOf("Movies/CamRecStudio%")
+            // Igualdad exacta: "LIKE 'Movies/CamRecStudio%'" también encontraba
+            // carpetas como Movies/CamRecStudio2.
+            MediaStore.Video.Media.RELATIVE_PATH + " = ?" to
+                arrayOf(RecordingOutput.RELATIVE_PATH)
         } else {
             MediaStore.Video.Media.DATA + " LIKE ?" to arrayOf("%/Movies/CamRecStudio/%")
         }

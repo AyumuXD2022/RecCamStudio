@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.free.camrecstudio.R
+import com.free.camrecstudio.capture.AudioSources
 import com.free.camrecstudio.ui.theme.Border
 import com.free.camrecstudio.ui.theme.SelectionBlue
 import com.free.camrecstudio.ui.theme.Surface
@@ -38,9 +39,10 @@ fun qualitySummary(
     internalEnabled: Boolean
 ): String {
     val audio = when {
-        micEnabled && internalEnabled -> stringResource(R.string.audio_mic_internal)
+        micEnabled && internalEnabled && AudioSources.internalAudioSupported -> stringResource(R.string.audio_mic_internal)
         micEnabled -> stringResource(R.string.mic_label)
-        internalEnabled -> stringResource(R.string.internal_audio_label)
+        internalEnabled && AudioSources.internalAudioSupported ->
+            stringResource(R.string.internal_audio_label)
         else -> stringResource(R.string.audio_none)
     }
     return "${resolution}p · $fps FPS · $audio"
@@ -67,11 +69,14 @@ fun AudioOptions(
                 checked = micEnabled,
                 onClick = { onMicChange(!micEnabled) }
             )
-            TogglePill(
-                label = stringResource(R.string.internal_audio_label),
-                checked = internalEnabled,
-                onClick = { onInternalChange(!internalEnabled) }
-            )
+            // El audio interno solo existe en Android 10+: en versiones viejas no se muestra.
+            if (AudioSources.internalAudioSupported) {
+                TogglePill(
+                    label = stringResource(R.string.internal_audio_label),
+                    checked = internalEnabled,
+                    onClick = { onInternalChange(!internalEnabled) }
+                )
+            }
         }
     }
 }

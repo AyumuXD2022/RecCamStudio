@@ -21,10 +21,20 @@ object AudioSources {
 
     data class Selection(val source: AudioSource, val audioEnabled: Boolean)
 
+    /** true si el audio interno existe en este teléfono (Android 10+). */
+    val internalAudioSupported: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+
+    /**
+     * true si se va a capturar algún audio. Tanto el micrófono como el audio
+     * interno necesitan el permiso de micrófono (RECORD_AUDIO).
+     */
+    fun wantsAudio(prefs: MediaPrefs): Boolean =
+        prefs.micEnabled || (prefs.internalAudioEnabled && internalAudioSupported)
+
     fun build(prefs: MediaPrefs, projection: MediaProjection): Selection {
         val mic = prefs.micEnabled
-        val internal = prefs.internalAudioEnabled &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+        val internal = prefs.internalAudioEnabled && internalAudioSupported
 
         return when {
             mic && internal -> Selection(MixAudioSource(projection), true)
