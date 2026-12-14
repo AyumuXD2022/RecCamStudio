@@ -133,4 +133,6 @@
     <string name="gallery_choose_more">Elegir más grabaciones anteriores ›</string>
     <string name="gallery_denied">Sin ese permiso solo se ven las grabaciones hechas desde esta instalación. Puedes darlo en los Ajustes del sistema.</string>
     <string name="need_storage_permission">Necesito permiso de almacenamiento para guardar el vídeo en Movies/CamRecStudio.</string>
+    <string name="stream_retry">La pantalla se reinició y la clave se borró de la memoria por seguridad. Vuelve a tocar \"Iniciar transmisión\".</string>
+    <string name="key_save_failed">No se pudo guardar la clave cifrada en este teléfono. La transmisión sigue, pero tendrás que pegarla otra vez la próxima vez.</string>
 </resources>

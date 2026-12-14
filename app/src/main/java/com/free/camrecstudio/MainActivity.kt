@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -54,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.free.camrecstudio.capture.AudioSources
 import com.free.camrecstudio.capture.CaptureSettings
 import com.free.camrecstudio.capture.MediaPrefs
 import com.free.camrecstudio.capture.CaptureService
@@ -122,17 +124,38 @@ class MainActivity : ComponentActivity() {
 
     // Qué hacer cuando el usuario conceda la captura de pantalla.
     // La URL con clave vive solo en memoria y se borra en cuanto se usa.
+    //
+    // pendingRecord y pendingIsStream se guardan si Android recrea la pantalla
+    // (p. ej. al girar el teléfono con el aviso de captura abierto). La URL con
+    // la clave NO se guarda nunca: si se pierde, pedimos volver a intentarlo
+    // en vez de empezar algo distinto de lo que el usuario pidió.
     private var pendingRecord = true
+    private var pendingIsStream = false
     private var pendingEndpoint: String? = null
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_PENDING_RECORD, pendingRecord)
+        outState.putBoolean(STATE_PENDING_IS_STREAM, pendingIsStream)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        savedInstanceState?.let {
+            pendingRecord = it.getBoolean(STATE_PENDING_RECORD, true)
+            pendingIsStream = it.getBoolean(STATE_PENDING_IS_STREAM, false)
+        }
 
         projectionLauncher = registerForActivityResult(
             ActivityResultContracts.StartActivityForResult()
         ) { result ->
             if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-                startCaptureService(result.resultCode, result.data!!)
+                if (pendingIsStream && pendingEndpoint == null) {
+                    // La pantalla se recreó y la clave (que solo vive en memoria) se perdió.
+                    Toast.makeText(this, R.string.stream_retry, Toast.LENGTH_LONG).show()
+                } else {
+                    startCaptureService(result.resultCode, result.data!!)
+                }
             } else {
                 Toast.makeText(this, R.string.capture_denied, Toast.LENGTH_SHORT).show()
             }
@@ -209,7 +232,8 @@ class MainActivity : ComponentActivity() {
         val mediaPrefs = remember { MediaPrefs(context) }
         val captureSettings = remember { CaptureSettings(context) }
 
-        var screen by remember { mutableStateOf(Screen.HOME) }
+        // rememberSaveable: al girar el teléfono no se vuelve a Inicio.
+        var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
         var toDelete by remember { mutableStateOf<Uri?>(null) }
         var micEnabled by remember { mutableStateOf(mediaPrefs.micEnabled) }
         var internalEnabled by remember { mutableStateOf(mediaPrefs.internalAudioEnabled) }
@@ -382,8 +406,15 @@ class MainActivity : ComponentActivity() {
                         SecretRedactor.register(req.key)
                         // La clave: cifrada si "Recordar" está marcado; si no, se borra.
                         scope.launch {
-                            if (req.rememberKey) keyStore.save(req.platform, req.key)
-                            else keyStore.clear(req.platform)
+                            if (req.rememberKey) {
+                                if (!keyStore.save(req.platform, req.key)) {
+                                    Toast.makeText(
+                                        context, R.string.key_save_failed, Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            } else {
+                                keyStore.clear(req.platform)
+                            }
                         }
 
                         startCapture(
@@ -420,9 +451,12 @@ class MainActivity : ComponentActivity() {
      */
     private fun startCapture(record: Boolean, endpoint: String?) {
         pendingRecord = record
+        pendingIsStream = endpoint != null
         pendingEndpoint = endpoint
         val needed = mutableListOf<String>()
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+        // El micrófono solo hace falta si se captura audio (micrófono o interno).
+        if (AudioSources.wantsAudio(MediaPrefs(this)) &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
         ) {
             needed.add(Manifest.permission.RECORD_AUDIO)
@@ -586,6 +620,11 @@ class MainActivity : ComponentActivity() {
 
     private fun stopCaptureService() {
         sendCaptureAction(CaptureService.ACTION_STOP)
+    }
+
+    private companion object {
+        const val STATE_PENDING_RECORD = "pending_record"
+        const val STATE_PENDING_IS_STREAM = "pending_is_stream"
     }
 
     /** Tamaño real de la pantalla (ancho, alto, densidad en dpi). */

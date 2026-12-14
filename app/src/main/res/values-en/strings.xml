@@ -133,4 +133,6 @@
     <string name="gallery_choose_more">Choose more older recordings ›</string>
     <string name="gallery_denied">Without that permission you only see recordings made by this installation. You can grant it in system Settings.</string>
     <string name="need_storage_permission">I need storage permission to save the video in Movies/CamRecStudio.</string>
+    <string name="stream_retry">The screen restarted and the key was cleared from memory for safety. Tap \"Start streaming\" again.</string>
+    <string name="key_save_failed">Couldn\'t save the encrypted key on this phone. The stream continues, but you\'ll need to paste it again next time.</string>
 </resources>

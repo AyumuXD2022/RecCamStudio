@@ -39,6 +39,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,7 +101,9 @@ fun StreamScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var platform by remember { mutableStateOf(prefs.platform) }
+    // rememberSaveable: al girar el teléfono se conserva la plataforma elegida.
+    // La clave NO se guarda así (iría al estado guardado de Android).
+    var platform by rememberSaveable { mutableStateOf(prefs.platform) }
     // Valores por plataforma, solo en memoria mientras la pantalla está abierta.
     val servers = remember { mutableStateMapOf<Platform, String>() }
     val keys = remember { mutableStateMapOf<Platform, String>() }
