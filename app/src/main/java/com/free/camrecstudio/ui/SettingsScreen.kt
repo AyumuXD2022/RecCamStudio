@@ -49,6 +49,7 @@ fun SettingsScreen(
     resolution: Int,
     fps: Int,
     bitrateKbps: Int,
+    adaptiveBitrate: Boolean,
     micEnabled: Boolean,
     internalEnabled: Boolean,
     bubbleEnabled: Boolean,
@@ -59,6 +60,7 @@ fun SettingsScreen(
     onResolution: (Int) -> Unit,
     onFps: (Int) -> Unit,
     onBitrate: (Int) -> Unit,
+    onAdaptiveChange: (Boolean) -> Unit,
     onMicChange: (Boolean) -> Unit,
     onInternalChange: (Boolean) -> Unit,
     onBubbleChange: (Boolean) -> Unit,
@@ -106,6 +108,14 @@ fun SettingsScreen(
                 Chip("${b / 1000} Mbps", b == bitrateKbps) { onBitrate(b) }
             }
         }
+
+        // Bitrate adaptativo (solo afecta al transmitir).
+        SwitchRow(
+            title = stringResource(R.string.adaptive_bitrate_label),
+            subtitle = stringResource(R.string.adaptive_bitrate_desc),
+            checked = adaptiveBitrate,
+            onChange = onAdaptiveChange
+        )
 
         Spacer(Modifier.height(8.dp))
 

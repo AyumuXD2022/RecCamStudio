@@ -24,10 +24,12 @@ import com.free.camrecstudio.security.SafeLog
 import com.free.camrecstudio.security.SecretRedactor
 import com.free.camrecstudio.streaming.StreamState
 import com.pedro.common.ConnectChecker
+import com.pedro.common.StreamingStatsReport
 import com.pedro.encoder.input.sources.audio.AudioSource
 import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.library.generic.GenericStream
+import com.pedro.library.util.QueueAwareBitrateAdapter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -40,6 +42,12 @@ import kotlinx.coroutines.flow.StateFlow
  * Si la transmisión se cae, solo se corta la red: RootEncoder mantiene los
  * codificadores encendidos mientras haya una grabación, así que el MP4 sigue
  * sin cortes.
+ *
+ * Bitrate adaptativo: mientras se transmite, [QueueAwareBitrateAdapter] mira la
+ * cola de envío; si se acumulan datos (la red no da abasto) baja el bitrate del
+ * codificador, y lo sube poco a poco cuando la red mejora. Como hay UNA sola
+ * codificación, el MP4 también baja mientras tanto; si la transmisión se cae,
+ * el bitrate vuelve al máximo para que la grabación siga a calidad completa.
  *
  * Orden obligatorio en Android 14+: primero pasar a primer plano y luego
  * crear el MediaProjection.
@@ -54,6 +62,10 @@ class CaptureService : Service(), ConnectChecker {
     private var facecam: FaceCamController? = null
     private var output: RecordingOutput? = null
     private var stopping = false
+
+    // Bitrate adaptativo (solo existe mientras se transmite con la opción activada).
+    @Volatile private var bitrateAdapter: QueueAwareBitrateAdapter? = null
+    private var maxBitrateBps = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -164,7 +176,14 @@ class CaptureService : Service(), ConnectChecker {
                 _isRecording.value = true
             }
 
+            maxBitrateBps = settings.videoBitrateBps
             if (endpoint != null) {
+                if (settings.adaptiveBitrate) {
+                    bitrateAdapter = QueueAwareBitrateAdapter(
+                        maxBitrateBps,
+                        minAdaptiveBitrate(maxBitrateBps)
+                    ) { bps -> applyBitrate(bps) }
+                }
                 stream.getStreamClient().setReTries(MAX_RETRIES)
                 stream.startStream(endpoint)
             }
@@ -212,6 +231,9 @@ class CaptureService : Service(), ConnectChecker {
                 SafeLog.w(TAG, "Error al cortar la transmisión", e)
             }
             _bitrateKbps.value = 0
+            // Sin transmisión ya no hace falta ahorrar: la grabación vuelve a calidad completa.
+            bitrateAdapter = null
+            applyBitrate(maxBitrateBps)
             updateNotification(getString(R.string.notif_stream_lost_recording))
         } else {
             stopAll(keepFailedState = true)
@@ -226,6 +248,7 @@ class CaptureService : Service(), ConnectChecker {
     private fun stopAll(keepFailedState: Boolean) {
         if (stopping) return
         stopping = true
+        bitrateAdapter = null
 
         bubble?.hide()
         bubble = null
@@ -255,6 +278,7 @@ class CaptureService : Service(), ConnectChecker {
         _bitrateKbps.value = 0
         _droppedFrames.value = 0
         _isStreamingSession.value = false
+        _reducedBitrateKbps.value = null
         if (!keepFailedState && _streamState.value != StreamState.IDLE) {
             _streamState.value = StreamState.STOPPED
         }
@@ -262,6 +286,27 @@ class CaptureService : Service(), ConnectChecker {
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
+
+    // ------------------------------------------------------ bitrate adaptativo
+
+    /** Cambia el bitrate del codificador sin detenerlo (afecta a MP4 y transmisión). */
+    private fun applyBitrate(bps: Int) {
+        val stream = genericStream ?: return
+        if (bps <= 0) return
+        try {
+            stream.setVideoBitrateOnFly(bps)
+        } catch (e: Exception) {
+            SafeLog.w(TAG, "No se pudo cambiar el bitrate", e)
+            return
+        }
+        // Avisamos en pantalla solo si bajó de forma notable.
+        _reducedBitrateKbps.value =
+            if (bps < maxBitrateBps * REDUCED_THRESHOLD) bps / 1000 else null
+    }
+
+    /** Mínimo al que puede bajar: 1/5 del máximo, pero no menos de 500 kbps. */
+    private fun minAdaptiveBitrate(max: Int): Int =
+        maxOf(max / 5, MIN_ADAPTIVE_BPS).coerceAtMost(max)
 
     // ------------------------------------------------------ controles en vivo
 
@@ -307,6 +352,8 @@ class CaptureService : Service(), ConnectChecker {
 
     override fun onConnectionSuccess() {
         _streamState.value = StreamState.LIVE
+        // Tras conectar (o reconectar) el adaptador empieza de cero, al máximo.
+        bitrateAdapter?.reset()
         mainHandler.post {
             if (_isRecording.value) {
                 updateNotification(getString(R.string.notif_streaming_recording))
@@ -336,6 +383,12 @@ class CaptureService : Service(), ConnectChecker {
             }
         } catch (_: Exception) {
         }
+    }
+
+    /** RootEncoder manda aquí cada ~1 s el estado de la cola de envío. */
+    override fun onStreamingStats(report: StreamingStatsReport) {
+        if (stopping || _streamState.value != StreamState.LIVE) return
+        bitrateAdapter?.onStreamingStats(report)
     }
 
     override fun onDisconnect() {
@@ -427,6 +480,8 @@ class CaptureService : Service(), ConnectChecker {
         private const val CHANNEL_ID = "screen_capture"
         private const val MAX_RETRIES = 3
         private const val RETRY_DELAY_MS = 5_000L
+        private const val MIN_ADAPTIVE_BPS = 500_000
+        private const val REDUCED_THRESHOLD = 0.9
 
         const val ACTION_START = "com.free.camrecstudio.CAPTURE_START"
         const val ACTION_STOP = "com.free.camrecstudio.CAPTURE_STOP"
@@ -461,6 +516,10 @@ class CaptureService : Service(), ConnectChecker {
 
         private val _droppedFrames = MutableStateFlow(0)
         val droppedFrames: StateFlow<Int> = _droppedFrames
+
+        /** kbps a los que el bitrate adaptativo bajó la calidad, o null si está al máximo. */
+        private val _reducedBitrateKbps = MutableStateFlow<Int?>(null)
+        val reducedBitrateKbps: StateFlow<Int?> = _reducedBitrateKbps
 
         /** Último error, ya sin claves (pasado por SecretRedactor). */
         private val _errorMessage = MutableStateFlow<String?>(null)

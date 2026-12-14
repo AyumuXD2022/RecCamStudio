@@ -159,6 +159,7 @@ class MainActivity : ComponentActivity() {
         var resolution by remember { mutableStateOf(captureSettings.resolution) }
         var fps by remember { mutableStateOf(captureSettings.fps) }
         var bitrateKbps by remember { mutableStateOf(captureSettings.videoBitrateKbps) }
+        var adaptiveBitrate by remember { mutableStateOf(captureSettings.adaptiveBitrate) }
         var bubbleEnabled by remember { mutableStateOf(captureSettings.bubbleEnabled) }
         var facecamEnabled by remember { mutableStateOf(captureSettings.facecamEnabled) }
 
@@ -167,6 +168,7 @@ class MainActivity : ComponentActivity() {
         val streamState by CaptureService.streamState.collectAsState()
         val bitrate by CaptureService.bitrateKbps.collectAsState()
         val dropped by CaptureService.droppedFrames.collectAsState()
+        val reducedKbps by CaptureService.reducedBitrateKbps.collectAsState()
         val muted by CaptureService.isMuted.collectAsState()
         val streamError by CaptureService.errorMessage.collectAsState()
 
@@ -241,6 +243,7 @@ class MainActivity : ComponentActivity() {
                     resolution = resolution,
                     fps = fps,
                     bitrateKbps = bitrateKbps,
+                    adaptiveBitrate = adaptiveBitrate,
                     micEnabled = micEnabled,
                     internalEnabled = internalEnabled,
                     bubbleEnabled = bubbleEnabled,
@@ -251,6 +254,9 @@ class MainActivity : ComponentActivity() {
                     onResolution = { resolution = it; captureSettings.resolution = it },
                     onFps = { fps = it; captureSettings.fps = it },
                     onBitrate = { bitrateKbps = it; captureSettings.videoBitrateKbps = it },
+                    onAdaptiveChange = {
+                        adaptiveBitrate = it; captureSettings.adaptiveBitrate = it
+                    },
                     onMicChange = onMicChange,
                     onInternalChange = onInternalChange,
                     onBubbleChange = onBubbleChange,
@@ -299,6 +305,7 @@ class MainActivity : ComponentActivity() {
                     muted = muted,
                     isRecording = isRecording,
                     errorMessage = streamError,
+                    reducedBitrateKbps = reducedKbps,
                     onMute = { sendCaptureAction(CaptureService.ACTION_MUTE_TOGGLE) },
                     onStop = { stopCaptureService() },
                     modifier = pad

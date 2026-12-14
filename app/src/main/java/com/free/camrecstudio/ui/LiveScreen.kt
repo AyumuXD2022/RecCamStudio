@@ -52,6 +52,7 @@ fun LiveScreen(
     muted: Boolean,
     isRecording: Boolean,
     errorMessage: String?,
+    reducedBitrateKbps: Int?,
     onMute: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier
@@ -109,6 +110,16 @@ fun LiveScreen(
                 stringResource(R.string.connecting),
                 color = TextSecondary,
                 fontSize = 18.sp
+            )
+        }
+
+        // Bitrate adaptativo: la red va lenta y bajamos la calidad.
+        if (isLive && reducedBitrateKbps != null) {
+            Spacer(Modifier.height(16.dp))
+            Text(
+                stringResource(R.string.network_slow_reduced, reducedBitrateKbps),
+                color = TextSecondary,
+                fontSize = 14.sp
             )
         }
 

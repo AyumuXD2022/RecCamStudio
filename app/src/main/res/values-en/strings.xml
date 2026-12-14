@@ -97,4 +97,9 @@
     <string name="notif_streaming_recording">Streaming live and recording…</string>
     <string name="notif_stream_lost_recording">Stream dropped. Recording continues…</string>
     <string name="stream_disconnected">The server closed the connection.</string>
+
+    <!-- Adaptive bitrate -->
+    <string name="adaptive_bitrate_label">Adaptive bitrate</string>
+    <string name="adaptive_bitrate_desc">While streaming, lowers quality when the network gets worse and raises it when it improves. With a single encode, the recording is lowered too meanwhile.</string>
+    <string name="network_slow_reduced">Slow network: quality reduced to %1$d kbps</string>
 </resources>

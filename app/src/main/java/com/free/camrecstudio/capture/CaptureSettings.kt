@@ -35,6 +35,14 @@ class CaptureSettings(context: Context) {
         get() = prefs.getBoolean(KEY_FACECAM, false)
         set(value) = prefs.edit().putBoolean(KEY_FACECAM, value).apply()
 
+    /**
+     * Bitrate adaptativo: al transmitir, baja la calidad si la red empeora
+     * y la vuelve a subir cuando mejora. Activado por defecto.
+     */
+    var adaptiveBitrate: Boolean
+        get() = prefs.getBoolean(KEY_ADAPTIVE, true)
+        set(value) = prefs.edit().putBoolean(KEY_ADAPTIVE, value).apply()
+
     val videoBitrateBps: Int get() = videoBitrateKbps * 1000
 
     companion object {
@@ -47,5 +55,6 @@ class CaptureSettings(context: Context) {
         private const val KEY_BITRATE = "bitrate"
         private const val KEY_BUBBLE = "bubble_enabled"
         private const val KEY_FACECAM = "facecam_enabled"
+        private const val KEY_ADAPTIVE = "adaptive_bitrate"
     }
 }
