@@ -1,5 +1,6 @@
 package com.free.camrecstudio.capture
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -7,7 +8,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.ImageButton
 import android.widget.LinearLayout
@@ -36,21 +37,6 @@ class FloatingBubbleController(
     fun show(showPause: Boolean) {
         if (rootView != null) return
 
-        val container = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = pillBackground()
-            val pad = (8 * dp).toInt()
-            setPadding(pad, pad, pad, pad)
-        }
-
-        muteButton = iconButton(android.R.drawable.ic_btn_speak_now) { onMuteToggle() }
-        pauseButton = iconButton(android.R.drawable.ic_media_pause) { onPauseToggle() }
-        val stopButton = iconButton(android.R.drawable.ic_menu_close_clear_cancel) { onStop() }
-
-        container.addView(muteButton)
-        if (showPause) container.addView(pauseButton)
-        container.addView(stopButton)
-
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
@@ -70,7 +56,20 @@ class FloatingBubbleController(
             y = (120 * dp).toInt()
         }
 
-        enableDragging(container, params)
+        val container = DraggableLayout(context, params).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = pillBackground()
+            val pad = (8 * dp).toInt()
+            setPadding(pad, pad, pad, pad)
+        }
+
+        muteButton = iconButton(android.R.drawable.ic_btn_speak_now) { onMuteToggle() }
+        pauseButton = iconButton(android.R.drawable.ic_media_pause) { onPauseToggle() }
+        val stopButton = iconButton(android.R.drawable.ic_menu_close_clear_cancel) { onStop() }
+
+        container.addView(muteButton)
+        if (showPause) container.addView(pauseButton)
+        container.addView(stopButton)
 
         rootView = container
         windowManager.addView(container, params)
@@ -118,35 +117,66 @@ class FloatingBubbleController(
         }
     }
 
-    /** Permite arrastrar la burbuja distinguiendo un toque de un arrastre. */
-    private fun enableDragging(view: View, params: WindowManager.LayoutParams) {
-        var initialX = 0
-        var initialY = 0
-        var touchX = 0f
-        var touchY = 0f
-        var dragging = false
+    /**
+     * Contenedor de la burbuja que se puede arrastrar.
+     *
+     * Antes el arrastre se escuchaba con un OnTouchListener en el contenedor,
+     * pero nunca llegaba: si el dedo caía en un botón, el botón se quedaba con
+     * el toque; y si caía en el borde, el contenedor no aceptaba el toque y
+     * Android ya no le mandaba el movimiento.
+     *
+     * Ahora:
+     *  - onInterceptTouchEvent "roba" el toque a los botones en cuanto el dedo
+     *    se mueve más que un toque normal (así los botones siguen funcionando).
+     *  - onTouchEvent acepta el toque y mueve la ventana.
+     */
+    private inner class DraggableLayout(
+        context: Context,
+        private val params: WindowManager.LayoutParams
+    ) : LinearLayout(context) {
 
-        view.setOnTouchListener { _, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    initialX = params.x
-                    initialY = params.y
-                    touchX = event.rawX
-                    touchY = event.rawY
-                    dragging = false
-                    false
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - touchX
-                    val dy = event.rawY - touchY
-                    if (abs(dx) > 10 || abs(dy) > 10) dragging = true
-                    params.x = initialX + dx.toInt()
-                    params.y = initialY + dy.toInt()
-                    windowManager.updateViewLayout(view, params)
-                    dragging
-                }
-                else -> false
+        private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+        private var initialX = 0
+        private var initialY = 0
+        private var touchX = 0f
+        private var touchY = 0f
+        private var dragging = false
+
+        private fun startTouch(event: MotionEvent) {
+            initialX = params.x
+            initialY = params.y
+            touchX = event.rawX
+            touchY = event.rawY
+            dragging = false
+        }
+
+        private fun movedEnough(event: MotionEvent): Boolean =
+            abs(event.rawX - touchX) > touchSlop || abs(event.rawY - touchY) > touchSlop
+
+        override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> startTouch(event)
+                MotionEvent.ACTION_MOVE -> if (!dragging && movedEnough(event)) dragging = true
             }
+            return dragging
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                // El dedo cayó en el borde (no en un botón).
+                MotionEvent.ACTION_DOWN -> startTouch(event)
+                MotionEvent.ACTION_MOVE -> {
+                    if (!dragging && movedEnough(event)) dragging = true
+                    if (dragging && rootView != null) {
+                        params.x = initialX + (event.rawX - touchX).toInt()
+                        params.y = initialY + (event.rawY - touchY).toInt()
+                        windowManager.updateViewLayout(this, params)
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> dragging = false
+            }
+            return true
         }
     }
 }
