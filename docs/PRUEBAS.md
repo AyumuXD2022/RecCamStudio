@@ -50,6 +50,7 @@ Anótalos antes de empezar; los necesitarás si algo falla.
 - [ ] **Micrófono** solo: se oye tu voz.
 - [ ] **Audio interno** solo (Android 10+): se oye el sonido de un vídeo o juego, sin tu voz.
 - [ ] **Micrófono + audio interno**: se oyen los dos, sin eco fuerte ni cortes.
+- [ ] **Sin audio** (micrófono y audio interno apagados): graba sin pedir el permiso de micrófono.
 - [ ] Con una app que bloquea el audio interno (algunas apps de música o vídeo lo hacen): anota cuál; es normal que no se oiga.
 
 ## 4. Ajustes de vídeo
@@ -65,7 +66,7 @@ Haz una grabación corta con cada cambio y revisa el vídeo.
 ## 5. Burbuja flotante y cámara frontal
 
 - [ ] Activar **"Burbuja flotante"** pide el permiso de "mostrar sobre otras apps".
-- [ ] Al grabar aparece la burbuja y se puede mover. (Por ahora la burbuja **sí sale en el vídeo**; es normal.)
+- [ ] Al grabar aparece la burbuja y se puede **arrastrar**, también empezando el arrastre encima de un botón (sin que ese botón se active). (Por ahora la burbuja **sí sale en el vídeo**; es normal.)
 - [ ] Botón de **pausa**: el contador se detiene; al reanudar sigue. El vídeo final no incluye lo pausado.
 - [ ] Botón de **silenciar**: esa parte del vídeo no tiene sonido del micrófono.
 - [ ] Botón de **detener**: guarda el vídeo.
@@ -125,6 +126,9 @@ Usa una transmisión **privada o no listada** para probar (en YouTube, "Privado"
 
 - [ ] Recibir una **llamada** durante la grabación: anota qué pasa con el audio y si sigue grabando.
 - [ ] **Girar** el teléfono durante la grabación: la app no se cierra.
+- [ ] **Girar** el teléfono en Ajustes o en Transmitir: la app se queda en esa pantalla (no vuelve a Inicio).
+- [ ] Grabar 10 minutos o más y tocar **Detener**: se guarda al instante, sin que la app se congele.
+- [ ] Durante una grabación, tocar **"Dejar de compartir"** en la barra de estado (Android 14+): la grabación se detiene y el vídeo se guarda.
 - [ ] Usar el teléfono **30 minutos** grabando o transmitiendo: no se cierra y el ahorro de batería del sistema no corta la grabación. En Xiaomi, Huawei, Samsung u Oppo esto es muy importante.
 - [ ] **Poco espacio** libre en el teléfono: anota qué pasa al grabar.
 

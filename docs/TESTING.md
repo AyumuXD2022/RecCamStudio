@@ -50,6 +50,7 @@ Write these down first; you'll need them if something fails.
 - [ ] **Microphone** only: your voice is audible.
 - [ ] **Internal audio** only (Android 10+): you hear a video's or game's sound, without your voice.
 - [ ] **Microphone + internal audio**: both are audible, with no strong echo or dropouts.
+- [ ] **No audio** (microphone and internal audio off): it records without asking for the microphone permission.
 - [ ] With an app that blocks internal audio (some music or video apps do): note which one; silence is expected there.
 
 ## 4. Video settings
@@ -65,7 +66,7 @@ Make a short recording after each change and check the video.
 ## 5. Floating bubble and front camera
 
 - [ ] Turning on **"Floating bubble"** asks for the "display over other apps" permission.
-- [ ] The bubble appears while recording and can be moved. (For now the bubble **does show up in the video**; that's expected.)
+- [ ] The bubble appears while recording and can be **dragged**, even when the drag starts on top of a button (without triggering that button). (For now the bubble **does show up in the video**; that's expected.)
 - [ ] **Pause** button: the timer stops; resuming continues it. The final video doesn't include the paused part.
 - [ ] **Mute** button: that part of the video has no microphone sound.
 - [ ] **Stop** button: saves the video.
@@ -125,6 +126,9 @@ Use a **private or unlisted** stream for testing (on YouTube, "Private"; on Twit
 
 - [ ] Receive a **phone call** while recording: note what happens to the audio and whether it keeps recording.
 - [ ] **Rotate** the phone while recording: the app doesn't close.
+- [ ] **Rotate** the phone in Settings or Stream: the app stays on that screen (doesn't go back to Home).
+- [ ] Record for 10 minutes or more and tap **Stop**: it saves right away, without the app freezing.
+- [ ] While recording, tap **"Stop sharing"** in the status bar (Android 14+): the recording stops and the video is saved.
 - [ ] Record or stream for **30 minutes**: the app doesn't close and the system's battery saver doesn't kill the recording. This matters a lot on Xiaomi, Huawei, Samsung or Oppo.
 - [ ] With **little free storage**: note what happens when recording.
 
