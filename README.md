@@ -34,6 +34,7 @@
 - **Cámara frontal** encima de la pantalla (facecam).
 - Panel en vivo con bitrate, FPS y cuadros perdidos.
 - Ajustes: resolución (720p/1080p), FPS (30/60), bitrate y orientación.
+- La tecla o el gesto **"atrás"** de Android vuelve a Inicio desde Transmitir y Ajustes. Durante una transmisión o grabación, la app pasa al fondo sin cortarla.
 - **Grabaciones recientes** en Inicio: reprodúcelas, compártelas o bórralas desde la tarjeta. Para ver también las de una instalación anterior, la app pide (solo si tú lo tocas) permiso de vídeos; únicamente lee la carpeta Movies/CamRecStudio.
 - **Avisos de batería baja y calentamiento** mientras grabas o transmites; si la batería llega al 3 %, la grabación se guarda sola antes de que el teléfono se apague.
 - **Bitrate adaptativo**: si la red empeora durante la transmisión, la calidad baja sola y vuelve a subir cuando la red mejora.
@@ -101,6 +102,7 @@ Este proyecto se distribuye bajo la licencia **GNU GPL v3.0**. Consulta el archi
 - **Front camera** overlay (facecam).
 - Live panel with bitrate, FPS and dropped frames.
 - Settings: resolution (720p/1080p), FPS (30/60), bitrate and orientation.
+- Android's **back** button or gesture returns to the home screen from Stream and Settings. While streaming or recording, the app moves to the background without stopping.
 - **Recent recordings** on the home screen: play, share or delete them right from the card. To also see those from a previous install, the app asks (only if you tap it) for video permission; it only reads the Movies/CamRecStudio folder.
 - **Low battery and overheating warnings** while recording or streaming; if the battery hits 3%, the recording is saved automatically before the phone shuts down.
 - **Adaptive bitrate**: if the network gets worse while streaming, quality drops automatically and goes back up when it recovers.
