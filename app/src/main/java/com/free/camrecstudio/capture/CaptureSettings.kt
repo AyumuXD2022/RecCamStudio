@@ -43,6 +43,13 @@ class CaptureSettings(context: Context) {
         get() = prefs.getBoolean(KEY_ADAPTIVE, true)
         set(value) = prefs.edit().putBoolean(KEY_ADAPTIVE, value).apply()
 
+    /** Forma del vídeo: automática (como esté el teléfono al empezar), vertical u horizontal. */
+    var orientation: VideoOrientation
+        get() = runCatching {
+            VideoOrientation.valueOf(prefs.getString(KEY_ORIENTATION, null)!!)
+        }.getOrDefault(VideoOrientation.AUTO)
+        set(value) = prefs.edit().putString(KEY_ORIENTATION, value.name).apply()
+
     val videoBitrateBps: Int get() = videoBitrateKbps * 1000
 
     companion object {
@@ -56,5 +63,6 @@ class CaptureSettings(context: Context) {
         private const val KEY_BUBBLE = "bubble_enabled"
         private const val KEY_FACECAM = "facecam_enabled"
         private const val KEY_ADAPTIVE = "adaptive_bitrate"
+        private const val KEY_ORIENTATION = "orientation"
     }
 }

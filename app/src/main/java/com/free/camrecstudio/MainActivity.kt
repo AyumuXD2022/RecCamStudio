@@ -161,6 +161,7 @@ class MainActivity : ComponentActivity() {
         var resolution by remember { mutableStateOf(captureSettings.resolution) }
         var fps by remember { mutableStateOf(captureSettings.fps) }
         var bitrateKbps by remember { mutableStateOf(captureSettings.videoBitrateKbps) }
+        var orientation by remember { mutableStateOf(captureSettings.orientation) }
         var adaptiveBitrate by remember { mutableStateOf(captureSettings.adaptiveBitrate) }
         var bubbleEnabled by remember { mutableStateOf(captureSettings.bubbleEnabled) }
         var facecamEnabled by remember { mutableStateOf(captureSettings.facecamEnabled) }
@@ -247,6 +248,7 @@ class MainActivity : ComponentActivity() {
                     resolution = resolution,
                     fps = fps,
                     bitrateKbps = bitrateKbps,
+                    orientation = orientation,
                     adaptiveBitrate = adaptiveBitrate,
                     micEnabled = micEnabled,
                     internalEnabled = internalEnabled,
@@ -258,6 +260,7 @@ class MainActivity : ComponentActivity() {
                     onResolution = { resolution = it; captureSettings.resolution = it },
                     onFps = { fps = it; captureSettings.fps = it },
                     onBitrate = { bitrateKbps = it; captureSettings.videoBitrateKbps = it },
+                    onOrientation = { orientation = it; captureSettings.orientation = it },
                     onAdaptiveChange = {
                         adaptiveBitrate = it; captureSettings.adaptiveBitrate = it
                     },

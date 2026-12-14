@@ -139,8 +139,10 @@ class CaptureService : Service(), ConnectChecker {
         _isStreamingSession.value = streaming
 
         try {
+            // Primero la orientación elegida (solo intercambia lados) y luego la resolución.
+            val (oWidth, oHeight) = settings.orientation.apply(width, height)
             val (vWidth, vHeight) =
-                RecordingConfig.scaleToTarget(width, height, settings.resolution)
+                RecordingConfig.scaleToTarget(oWidth, oHeight, settings.resolution)
 
             val projectionManager =
                 getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager

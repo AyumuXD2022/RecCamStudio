@@ -109,4 +109,11 @@
     <string name="heat_warm_warning">El teléfono se está calentando. Si sigue, baja a 720p y 30 FPS.</string>
     <string name="heat_hot_warning">El teléfono está muy caliente. Baja a 720p y 30 FPS o detén la captura un rato.</string>
     <string name="notif_alerts_channel">Avisos de batería y temperatura</string>
+
+    <!-- Orientación -->
+    <string name="orientation_label">Orientación</string>
+    <string name="orientation_auto">Automática</string>
+    <string name="orientation_portrait">Vertical</string>
+    <string name="orientation_landscape">Horizontal</string>
+    <string name="orientation_desc">Automática: según cómo tengas el teléfono al empezar. Si el contenido no coincide, se añaden franjas negras (sin deformar la imagen).</string>
 </resources>

@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.free.camrecstudio.R
+import com.free.camrecstudio.capture.VideoOrientation
 import com.free.camrecstudio.ui.theme.Background
 import com.free.camrecstudio.ui.theme.Border
 import com.free.camrecstudio.ui.theme.SelectionBlue
@@ -49,6 +50,7 @@ fun SettingsScreen(
     resolution: Int,
     fps: Int,
     bitrateKbps: Int,
+    orientation: VideoOrientation,
     adaptiveBitrate: Boolean,
     micEnabled: Boolean,
     internalEnabled: Boolean,
@@ -60,6 +62,7 @@ fun SettingsScreen(
     onResolution: (Int) -> Unit,
     onFps: (Int) -> Unit,
     onBitrate: (Int) -> Unit,
+    onOrientation: (VideoOrientation) -> Unit,
     onAdaptiveChange: (Boolean) -> Unit,
     onMicChange: (Boolean) -> Unit,
     onInternalChange: (Boolean) -> Unit,
@@ -108,6 +111,19 @@ fun SettingsScreen(
                 Chip("${b / 1000} Mbps", b == bitrateKbps) { onBitrate(b) }
             }
         }
+
+        // Orientación del vídeo.
+        OptionGroup(stringResource(R.string.orientation_label)) {
+            VideoOrientation.entries.forEach { o ->
+                Chip(stringResource(o.labelRes), o == orientation) { onOrientation(o) }
+            }
+        }
+        Text(
+            text = stringResource(R.string.orientation_desc),
+            color = TextSecondary,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(start = 4.dp, bottom = 16.dp)
+        )
 
         // Bitrate adaptativo (solo afecta al transmitir).
         SwitchRow(
