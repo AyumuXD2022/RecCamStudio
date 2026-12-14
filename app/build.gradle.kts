@@ -22,10 +22,11 @@ android {
     buildTypes {
         release {
             optimization {
+                // Optimiza TODO el código (sin packageScope): con un packageScope parcial,
+                // R8 renombraba clases de Kotlin y la app se cerraba al abrir
+                // (IllegalAccessError). Además así R8 quita los Log.v/d/i de RootEncoder,
+                // que escribían la clave en Logcat (regla en src/main/keepRules/rules.keep).
                 enable = true
-                // com.pedro.** (RootEncoder): para que R8 le quite los Log.i que filtran la clave
-                // (regla en src/main/keepRules/rules.keep).
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**", "com.pedro.**")
             }
         }
     }
