@@ -102,4 +102,11 @@
     <string name="adaptive_bitrate_label">Adaptive bitrate</string>
     <string name="adaptive_bitrate_desc">While streaming, lowers quality when the network gets worse and raises it when it improves. With a single encode, the recording is lowered too meanwhile.</string>
     <string name="network_slow_reduced">Slow network: quality reduced to %1$d kbps</string>
+
+    <!-- Battery and heat -->
+    <string name="battery_low_warning">Low battery (%1$d%%). Plug in the charger so the recording isn\'t cut off.</string>
+    <string name="battery_critical_saved">Battery almost empty: we stopped and saved the recording.</string>
+    <string name="heat_warm_warning">Your phone is getting warm. If it continues, switch to 720p and 30 FPS.</string>
+    <string name="heat_hot_warning">Your phone is very hot. Switch to 720p and 30 FPS or stop capturing for a while.</string>
+    <string name="notif_alerts_channel">Battery and temperature alerts</string>
 </resources>

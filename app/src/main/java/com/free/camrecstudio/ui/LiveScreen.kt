@@ -53,6 +53,7 @@ fun LiveScreen(
     isRecording: Boolean,
     errorMessage: String?,
     reducedBitrateKbps: Int?,
+    deviceHealth: com.free.camrecstudio.capture.DeviceHealth?,
     onMute: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier
@@ -131,6 +132,12 @@ fun LiveScreen(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold
             )
+        }
+
+        // Batería baja / teléfono caliente.
+        if (deviceHealth?.hasWarning == true) {
+            Spacer(Modifier.height(20.dp))
+            DeviceWarningBanner(deviceHealth)
         }
 
         Spacer(Modifier.height(40.dp))

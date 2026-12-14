@@ -49,6 +49,11 @@ import kotlinx.coroutines.flow.StateFlow
  * codificación, el MP4 también baja mientras tanto; si la transmisión se cae,
  * el bitrate vuelve al máximo para que la grabación siga a calidad completa.
  *
+ * Batería y calor: [DeviceHealthMonitor] vigila el teléfono durante la sesión.
+ * Avisa en pantalla y con una notificación silenciosa (para que no salga en el
+ * vídeo ni se oiga), y si la batería llega al 3 % sin cargador detiene y guarda
+ * la grabación antes de que el teléfono se apague y el MP4 quede dañado.
+ *
  * Orden obligatorio en Android 14+: primero pasar a primer plano y luego
  * crear el MediaProjection.
  */
@@ -66,6 +71,11 @@ class CaptureService : Service(), ConnectChecker {
     // Bitrate adaptativo (solo existe mientras se transmite con la opción activada).
     @Volatile private var bitrateAdapter: QueueAwareBitrateAdapter? = null
     private var maxBitrateBps = 0
+
+    // Batería y calor.
+    private var healthMonitor: DeviceHealthMonitor? = null
+    private var alertedLowBattery = false
+    private var alertedHeat = HeatLevel.NORMAL
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -191,6 +201,9 @@ class CaptureService : Service(), ConnectChecker {
             _isMuted.value = false
             _isPaused.value = false
             showBubbleIfEnabled(settings, canPause = record && !streaming)
+            alertedLowBattery = false
+            alertedHeat = HeatLevel.NORMAL
+            healthMonitor = DeviceHealthMonitor(this) { onDeviceHealth(it) }.also { it.start() }
         } catch (e: Exception) {
             SafeLog.e(TAG, "No se pudo iniciar la captura", e)
             fail(e.message ?: getString(R.string.record_error), streaming)
@@ -249,6 +262,8 @@ class CaptureService : Service(), ConnectChecker {
         if (stopping) return
         stopping = true
         bitrateAdapter = null
+        healthMonitor?.stop()
+        healthMonitor = null
 
         bubble?.hide()
         bubble = null
@@ -279,6 +294,8 @@ class CaptureService : Service(), ConnectChecker {
         _droppedFrames.value = 0
         _isStreamingSession.value = false
         _reducedBitrateKbps.value = null
+        _deviceHealth.value = null
+        notificationManager().cancel(ALERT_NOTIFICATION_ID)
         if (!keepFailedState && _streamState.value != StreamState.IDLE) {
             _streamState.value = StreamState.STOPPED
         }
@@ -307,6 +324,75 @@ class CaptureService : Service(), ConnectChecker {
     /** Mínimo al que puede bajar: 1/5 del máximo, pero no menos de 500 kbps. */
     private fun minAdaptiveBitrate(max: Int): Int =
         maxOf(max / 5, MIN_ADAPTIVE_BPS).coerceAtMost(max)
+
+    // ------------------------------------------------------ batería y calor
+
+    /** Llega en el hilo principal cada vez que cambia la batería o la temperatura. */
+    private fun onDeviceHealth(health: DeviceHealth) {
+        if (stopping) return
+        _deviceHealth.value = health
+
+        // Batería casi agotada: guardar la grabación antes de que el teléfono se apague.
+        if (health.criticalBattery && output != null) {
+            SafeLog.w(TAG, "Batería al ${health.batteryPercent} %: se detiene y guarda la grabación")
+            Toast.makeText(this, R.string.battery_critical_saved, Toast.LENGTH_LONG).show()
+            stopAll(keepFailedState = false)
+            return
+        }
+
+        // Un aviso por cada nivel nuevo (se vuelve a avisar si mejora y luego empeora).
+        if (health.lowBattery && !alertedLowBattery) {
+            showAlert(getString(R.string.battery_low_warning, health.batteryPercent))
+        }
+        alertedLowBattery = health.lowBattery
+
+        if (health.heat > alertedHeat) {
+            showAlert(
+                getString(
+                    if (health.heat == HeatLevel.HOT) R.string.heat_hot_warning
+                    else R.string.heat_warm_warning
+                )
+            )
+        }
+        alertedHeat = health.heat
+    }
+
+    /** Notificación silenciosa y sin ventana emergente, para no salir en el vídeo. */
+    private fun showAlert(text: String) {
+        val manager = notificationManager()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                ALERT_CHANNEL_ID,
+                getString(R.string.notif_alerts_channel),
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                setSound(null, null)
+                enableVibration(false)
+            }
+            manager.createNotificationChannel(channel)
+        }
+        val contentIntent = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
+            .setContentTitle(getString(R.string.notif_title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setContentIntent(contentIntent)
+            .setSilent(true)
+            .setAutoCancel(true)
+            .build()
+        try {
+            manager.notify(ALERT_NOTIFICATION_ID, notification)
+        } catch (e: SecurityException) {
+            // Sin permiso de notificaciones: queda el aviso dentro de la app.
+            SafeLog.w(TAG, "No se pudo mostrar el aviso", e)
+        }
+    }
+
+    private fun notificationManager() =
+        getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     // ------------------------------------------------------ controles en vivo
 
@@ -477,6 +563,8 @@ class CaptureService : Service(), ConnectChecker {
     companion object {
         private const val TAG = "CaptureService"
         private const val NOTIFICATION_ID = 1
+        private const val ALERT_NOTIFICATION_ID = 2
+        private const val ALERT_CHANNEL_ID = "device_alerts"
         private const val CHANNEL_ID = "screen_capture"
         private const val MAX_RETRIES = 3
         private const val RETRY_DELAY_MS = 5_000L
@@ -516,6 +604,10 @@ class CaptureService : Service(), ConnectChecker {
 
         private val _droppedFrames = MutableStateFlow(0)
         val droppedFrames: StateFlow<Int> = _droppedFrames
+
+        /** Batería y temperatura durante la sesión (null si no hay captura). */
+        private val _deviceHealth = MutableStateFlow<DeviceHealth?>(null)
+        val deviceHealth: StateFlow<DeviceHealth?> = _deviceHealth
 
         /** kbps a los que el bitrate adaptativo bajó la calidad, o null si está al máximo. */
         private val _reducedBitrateKbps = MutableStateFlow<Int?>(null)

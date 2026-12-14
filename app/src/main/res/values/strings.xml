@@ -102,4 +102,11 @@
     <string name="adaptive_bitrate_label">Bitrate adaptativo</string>
     <string name="adaptive_bitrate_desc">Al transmitir, baja la calidad si la red empeora y la sube cuando mejora. Con una sola codificación, la grabación también baja mientras tanto.</string>
     <string name="network_slow_reduced">Red lenta: calidad reducida a %1$d kbps</string>
+
+    <!-- Batería y calor -->
+    <string name="battery_low_warning">Batería baja (%1$d %%). Conecta el cargador para no cortar la grabación.</string>
+    <string name="battery_critical_saved">Batería casi agotada: detuvimos y guardamos la grabación.</string>
+    <string name="heat_warm_warning">El teléfono se está calentando. Si sigue, baja a 720p y 30 FPS.</string>
+    <string name="heat_hot_warning">El teléfono está muy caliente. Baja a 720p y 30 FPS o detén la captura un rato.</string>
+    <string name="notif_alerts_channel">Avisos de batería y temperatura</string>
 </resources>

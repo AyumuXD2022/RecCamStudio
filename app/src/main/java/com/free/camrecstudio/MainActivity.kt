@@ -54,6 +54,7 @@ import androidx.core.content.ContextCompat
 import com.free.camrecstudio.capture.CaptureSettings
 import com.free.camrecstudio.capture.MediaPrefs
 import com.free.camrecstudio.capture.CaptureService
+import com.free.camrecstudio.capture.DeviceHealth
 import com.free.camrecstudio.recording.RecentRecordingsRepo
 import com.free.camrecstudio.security.SecretRedactor
 import com.free.camrecstudio.streaming.Platform
@@ -61,6 +62,7 @@ import com.free.camrecstudio.streaming.StreamKeyStore
 import com.free.camrecstudio.streaming.StreamPrefs
 import com.free.camrecstudio.streaming.StreamState
 import com.free.camrecstudio.ui.AudioOptions
+import com.free.camrecstudio.ui.DeviceWarningBanner
 import com.free.camrecstudio.ui.qualitySummary
 import com.free.camrecstudio.ui.LiveScreen
 import com.free.camrecstudio.ui.RecentRecordingsRow
@@ -169,6 +171,7 @@ class MainActivity : ComponentActivity() {
         val bitrate by CaptureService.bitrateKbps.collectAsState()
         val dropped by CaptureService.droppedFrames.collectAsState()
         val reducedKbps by CaptureService.reducedBitrateKbps.collectAsState()
+        val deviceHealth by CaptureService.deviceHealth.collectAsState()
         val muted by CaptureService.isMuted.collectAsState()
         val streamError by CaptureService.errorMessage.collectAsState()
 
@@ -236,6 +239,7 @@ class MainActivity : ComponentActivity() {
                     onOpenSettings = { screen = Screen.SETTINGS },
                     onPlayRecording = { playRecording(it) },
                     qualitySummary = summary,
+                    deviceHealth = deviceHealth,
                     modifier = pad
                 )
 
@@ -306,6 +310,7 @@ class MainActivity : ComponentActivity() {
                     isRecording = isRecording,
                     errorMessage = streamError,
                     reducedBitrateKbps = reducedKbps,
+                    deviceHealth = deviceHealth,
                     onMute = { sendCaptureAction(CaptureService.ACTION_MUTE_TOGGLE) },
                     onStop = { stopCaptureService() },
                     modifier = pad
@@ -425,6 +430,7 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onPlayRecording: (Uri) -> Unit,
     qualitySummary: String,
+    deviceHealth: DeviceHealth?,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -500,6 +506,8 @@ fun HomeScreen(
 
         if (isRecording) {
             RecordingTimer()
+            Box(Modifier.height(24.dp))
+            DeviceWarningBanner(deviceHealth)
         } else {
             Text(
                 text = qualitySummary,
