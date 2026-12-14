@@ -76,10 +76,10 @@ Este proyecto se distribuye bajo la licencia **GNU GPL v3.0**. Consulta el archi
 **CamRecStudio** is an Android app to **record your screen** and **live stream** to YouTube, Twitch, Facebook, Kick or any RTMP/RTMPS server, OBS-style.
 
 <p>
-  <img src="docs/screenshots/01-inicio.png" width="200" alt="Home">
-  <img src="docs/screenshots/03-transmitir.png" width="200" alt="Go live">
-  <img src="docs/screenshots/04-en-vivo.png" width="200" alt="Live">
-  <img src="docs/screenshots/02-ajustes.png" width="200" alt="Settings">
+  <img src="docs/screenshots/01-inicio-en.png" width="200" alt="Home">
+  <img src="docs/screenshots/03-transmitir-en.png" width="200" alt="Go live">
+  <img src="docs/screenshots/04-en-vivo-en.png" width="200" alt="Live">
+  <img src="docs/screenshots/02-ajustes-en.png" width="200" alt="Settings">
 </p>
 
 ### Principles
