@@ -32,6 +32,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -78,6 +81,10 @@ import com.free.camrecstudio.ui.theme.TextPrimary
 import com.free.camrecstudio.ui.theme.TextSecondary
 import android.net.Uri
 import androidx.compose.runtime.rememberCoroutineScope
+import android.app.RecoverableSecurityException
+import android.provider.MediaStore
+import androidx.activity.result.IntentSenderRequest
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -95,6 +102,14 @@ class MainActivity : ComponentActivity() {
         androidx.activity.result.ActivityResultLauncher<Array<String>>
     private lateinit var overlayLauncher:
         androidx.activity.result.ActivityResultLauncher<Intent>
+
+    // Pantalla del sistema para confirmar el borrado de un vídeo que ya no es "nuestro".
+    private lateinit var deleteLauncher:
+        androidx.activity.result.ActivityResultLauncher<androidx.activity.result.IntentSenderRequest>
+    private var pendingSystemDelete: Uri? = null
+
+    // Cambia cada vez que se borra un vídeo, para recargar "Grabaciones recientes".
+    private var recentsVersion by mutableIntStateOf(0)
 
     // Se llama cuando vuelve del permiso de superposición (para activar la burbuja).
     private var onOverlayResult: (() -> Unit)? = null
@@ -124,6 +139,22 @@ class MainActivity : ComponentActivity() {
             // Al volver de Ajustes del sistema, avisamos para refrescar la burbuja.
             onOverlayResult?.invoke()
             onOverlayResult = null
+        }
+
+        deleteLauncher = registerForActivityResult(
+            ActivityResultContracts.StartIntentSenderForResult()
+        ) { result ->
+            val uri = pendingSystemDelete
+            pendingSystemDelete = null
+            if (result.resultCode == Activity.RESULT_OK && uri != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    // Android 11+: el sistema ya lo borró.
+                    onRecordingDeleted()
+                } else {
+                    // Android 10: ahora tenemos permiso, lo borramos nosotros.
+                    deleteRecording(uri)
+                }
+            }
         }
 
         permissionLauncher = registerForActivityResult(
@@ -156,6 +187,7 @@ class MainActivity : ComponentActivity() {
         val captureSettings = remember { CaptureSettings(context) }
 
         var screen by remember { mutableStateOf(Screen.HOME) }
+        var toDelete by remember { mutableStateOf<Uri?>(null) }
         var micEnabled by remember { mutableStateOf(mediaPrefs.micEnabled) }
         var internalEnabled by remember { mutableStateOf(mediaPrefs.internalAudioEnabled) }
         var resolution by remember { mutableStateOf(captureSettings.resolution) }
@@ -223,6 +255,28 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // Confirmación antes de borrar un vídeo.
+        toDelete?.let { uri ->
+            AlertDialog(
+                onDismissRequest = { toDelete = null },
+                title = { Text(stringResource(R.string.delete_title)) },
+                text = { Text(stringResource(R.string.delete_message)) },
+                confirmButton = {
+                    TextButton(onClick = { toDelete = null; deleteRecording(uri) }) {
+                        Text(stringResource(R.string.delete), color = RecordRed)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { toDelete = null }) {
+                        Text(stringResource(R.string.cancel), color = SelectionBlue)
+                    }
+                },
+                containerColor = Surface,
+                titleContentColor = TextPrimary,
+                textContentColor = TextSecondary
+            )
+        }
+
         Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
             val pad = Modifier.padding(innerPadding)
             when (screen) {
@@ -239,6 +293,9 @@ class MainActivity : ComponentActivity() {
                     onGoLive = { screen = Screen.STREAM },
                     onOpenSettings = { screen = Screen.SETTINGS },
                     onPlayRecording = { playRecording(it) },
+                    onShareRecording = { shareRecording(it) },
+                    onDeleteRecording = { toDelete = it },
+                    recentsVersion = recentsVersion,
                     qualitySummary = summary,
                     deviceHealth = deviceHealth,
                     modifier = pad
@@ -389,6 +446,74 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Abre el menú "Compartir" de Android con el vídeo (solo se da permiso de lectura). */
+    private fun shareRecording(uri: Uri) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "video/mp4"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            // ClipData hace que el permiso de lectura llegue también al menú de
+            // compartir, que así muestra el nombre y la miniatura del vídeo.
+            clipData = android.content.ClipData.newUri(contentResolver, "video", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivity(Intent.createChooser(send, getString(R.string.share_chooser)))
+        } catch (e: Exception) {
+            Toast.makeText(this, R.string.no_share_app, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /**
+     * Borra un vídeo de Movies/CamRecStudio.
+     * Si Android no nos deja (el vídeo ya no es "nuestro", p. ej. tras reinstalar
+     * la app), pedimos confirmación con la pantalla del sistema.
+     */
+    private fun deleteRecording(uri: Uri) {
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    if (contentResolver.delete(uri, null, null) > 0) DeleteResult.Deleted
+                    else DeleteResult.Failed
+                } catch (e: SecurityException) {
+                    DeleteResult.NeedsSystem(e)
+                }
+            }
+            when (result) {
+                DeleteResult.Deleted -> onRecordingDeleted()
+                DeleteResult.Failed ->
+                    Toast.makeText(this@MainActivity, R.string.delete_failed, Toast.LENGTH_SHORT).show()
+                is DeleteResult.NeedsSystem -> askSystemToDelete(uri, result.error)
+            }
+        }
+    }
+
+    private fun askSystemToDelete(uri: Uri, error: SecurityException) {
+        val sender = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+                MediaStore.createDeleteRequest(contentResolver, listOf(uri)).intentSender
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && error is RecoverableSecurityException ->
+                error.userAction.actionIntent.intentSender
+            else -> null
+        }
+        if (sender == null) {
+            Toast.makeText(this, R.string.delete_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        pendingSystemDelete = uri
+        deleteLauncher.launch(IntentSenderRequest.Builder(sender).build())
+    }
+
+    private fun onRecordingDeleted() {
+        recentsVersion++
+        Toast.makeText(this, R.string.deleted_toast, Toast.LENGTH_SHORT).show()
+    }
+
+    private sealed interface DeleteResult {
+        data object Deleted : DeleteResult
+        data object Failed : DeleteResult
+        data class NeedsSystem(val error: SecurityException) : DeleteResult
+    }
+
     private fun startCaptureService(resultCode: Int, data: Intent) {
         val m = screenMetrics()
         val intent = Intent(this, CaptureService::class.java).apply {
@@ -432,15 +557,19 @@ fun HomeScreen(
     onGoLive: () -> Unit,
     onOpenSettings: () -> Unit,
     onPlayRecording: (Uri) -> Unit,
+    onShareRecording: (Uri) -> Unit,
+    onDeleteRecording: (Uri) -> Unit,
+    recentsVersion: Int,
     qualitySummary: String,
     deviceHealth: DeviceHealth?,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    // Grabaciones recientes: se recargan al terminar una grabación.
+    // Grabaciones recientes: se recargan al terminar una grabación o al borrar una.
     val recents by produceState(
         initialValue = emptyList<RecentRecordingsRepo.Item>(),
-        isRecording
+        isRecording,
+        recentsVersion
     ) {
         value = withContext(Dispatchers.IO) { RecentRecordingsRepo.query(context) }
     }
@@ -555,6 +684,8 @@ fun HomeScreen(
             RecentRecordingsRow(
                 items = recents,
                 onPlay = onPlayRecording,
+                onShare = onShareRecording,
+                onDelete = onDeleteRecording,
                 modifier = Modifier.fillMaxWidth()
             )
         }

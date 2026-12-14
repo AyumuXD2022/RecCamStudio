@@ -116,4 +116,15 @@
     <string name="orientation_portrait">Vertical</string>
     <string name="orientation_landscape">Horizontal</string>
     <string name="orientation_desc">Automática: según cómo tengas el teléfono al empezar. Si el contenido no coincide, se añaden franjas negras (sin deformar la imagen).</string>
+
+    <!-- Compartir / borrar grabaciones -->
+    <string name="share">Compartir</string>
+    <string name="delete">Borrar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="share_chooser">Compartir vídeo</string>
+    <string name="no_share_app">No hay ninguna app para compartir el vídeo.</string>
+    <string name="delete_title">¿Borrar este vídeo?</string>
+    <string name="delete_message">Se borrará del teléfono. No se puede deshacer.</string>
+    <string name="deleted_toast">Vídeo borrado</string>
+    <string name="delete_failed">No se pudo borrar el vídeo.</string>
 </resources>

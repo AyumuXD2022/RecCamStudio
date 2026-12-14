@@ -116,4 +116,15 @@
     <string name="orientation_portrait">Portrait</string>
     <string name="orientation_landscape">Landscape</string>
     <string name="orientation_desc">Automatic: based on how you hold the phone when you start. If the content doesn\'t match, black bars are added (the image is never stretched).</string>
+
+    <!-- Share / delete recordings -->
+    <string name="share">Share</string>
+    <string name="delete">Delete</string>
+    <string name="cancel">Cancel</string>
+    <string name="share_chooser">Share video</string>
+    <string name="no_share_app">No app available to share the video.</string>
+    <string name="delete_title">Delete this video?</string>
+    <string name="delete_message">It will be deleted from your phone. This can\'t be undone.</string>
+    <string name="deleted_toast">Video deleted</string>
+    <string name="delete_failed">Couldn\'t delete the video.</string>
 </resources>

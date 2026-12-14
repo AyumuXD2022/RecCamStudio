@@ -33,6 +33,7 @@
 - **Cámara frontal** encima de la pantalla (facecam).
 - Panel en vivo con bitrate, FPS y cuadros perdidos.
 - Ajustes: resolución (720p/1080p), FPS (30/60), bitrate y orientación.
+- **Grabaciones recientes** en Inicio: reprodúcelas, compártelas o bórralas desde la tarjeta.
 - **Avisos de batería baja y calentamiento** mientras grabas o transmites; si la batería llega al 3 %, la grabación se guarda sola antes de que el teléfono se apague.
 - **Bitrate adaptativo**: si la red empeora durante la transmisión, la calidad baja sola y vuelve a subir cuando la red mejora.
 - La clave de transmisión se guarda **solo en tu teléfono** (si tú lo eliges), **cifrada** con Android Keystore (AES-GCM), fuera de los respaldos y nunca escrita en los registros. La pantalla de la clave bloquea capturas y grabaciones.
@@ -92,6 +93,7 @@ Este proyecto se distribuye bajo la licencia **GNU GPL v3.0**. Consulta el archi
 - **Front camera** overlay (facecam).
 - Live panel with bitrate, FPS and dropped frames.
 - Settings: resolution (720p/1080p), FPS (30/60), bitrate and orientation.
+- **Recent recordings** on the home screen: play, share or delete them right from the card.
 - **Low battery and overheating warnings** while recording or streaming; if the battery hits 3%, the recording is saved automatically before the phone shuts down.
 - **Adaptive bitrate**: if the network gets worse while streaming, quality drops automatically and goes back up when it recovers.
 - Your stream key is stored **only on your phone** (if you choose to), **encrypted** with Android Keystore (AES-GCM), excluded from backups and never written to logs. The key screen blocks screenshots and screen recording.

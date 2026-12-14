@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +41,8 @@ import androidx.compose.ui.unit.sp
 import com.free.camrecstudio.R
 import com.free.camrecstudio.recording.RecentRecordingsRepo
 import com.free.camrecstudio.ui.theme.Border
+import com.free.camrecstudio.ui.theme.RecordRed
+import com.free.camrecstudio.ui.theme.SelectionBlue
 import com.free.camrecstudio.ui.theme.Surface
 import com.free.camrecstudio.ui.theme.TextPrimary
 import com.free.camrecstudio.ui.theme.TextSecondary
@@ -50,6 +53,8 @@ import kotlinx.coroutines.withContext
 fun RecentRecordingsRow(
     items: List<RecentRecordingsRepo.Item>,
     onPlay: (Uri) -> Unit,
+    onShare: (Uri) -> Unit,
+    onDelete: (Uri) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (items.isEmpty()) return
@@ -63,14 +68,19 @@ fun RecentRecordingsRow(
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(items) { item ->
-                RecordingCard(item, onPlay)
+                RecordingCard(item, onPlay, onShare, onDelete)
             }
         }
     }
 }
 
 @Composable
-private fun RecordingCard(item: RecentRecordingsRepo.Item, onPlay: (Uri) -> Unit) {
+private fun RecordingCard(
+    item: RecentRecordingsRepo.Item,
+    onPlay: (Uri) -> Unit,
+    onShare: (Uri) -> Unit,
+    onDelete: (Uri) -> Unit
+) {
     val thumb = rememberVideoThumbnail(item.uri)
     val durationMs = rememberVideoDurationMs(item.uri, item.durationMs)
     Column(
@@ -78,15 +88,16 @@ private fun RecordingCard(item: RecentRecordingsRepo.Item, onPlay: (Uri) -> Unit
             .width(140.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(Surface)
-            .clickable { onPlay(item.uri) }
             .padding(8.dp)
     ) {
+        // Tocar la miniatura reproduce el vídeo.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(80.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(Border),
+                .background(Border)
+                .clickable { onPlay(item.uri) },
             contentAlignment = Alignment.Center
         ) {
             if (thumb != null) {
@@ -114,7 +125,30 @@ private fun RecordingCard(item: RecentRecordingsRepo.Item, onPlay: (Uri) -> Unit
             color = TextSecondary,
             fontSize = 11.sp
         )
+        Spacer(Modifier.height(4.dp))
+        // Compartir / Borrar.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            CardAction(stringResource(R.string.share), SelectionBlue) { onShare(item.uri) }
+            CardAction(stringResource(R.string.delete), RecordRed) { onDelete(item.uri) }
+        }
     }
+}
+
+@Composable
+private fun CardAction(label: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+    Text(
+        text = label,
+        color = color,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 4.dp, vertical = 6.dp)
+    )
 }
 
 private fun formatDuration(ms: Long): String {
