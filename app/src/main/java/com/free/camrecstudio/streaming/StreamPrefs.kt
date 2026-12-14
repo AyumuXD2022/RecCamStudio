@@ -3,13 +3,16 @@ package com.free.camrecstudio.streaming
 import android.content.Context
 
 /**
- * Guarda la configuración de transmisión SOLO en este teléfono
- * (nada se envía a ningún servidor). La clave se guarda únicamente
- * si el usuario marca "Recordar clave".
+ * Configuración de transmisión que NO es secreta (plataforma elegida,
+ * servidores editados, si grabar también). Se guarda SOLO en este teléfono.
+ *
+ * Las claves de transmisión NO van aquí: van cifradas en [StreamKeyStore].
+ * Este archivo también se excluye de los respaldos, por si el usuario pega
+ * una URL que ya incluye la clave en el servidor personalizado.
  */
 class StreamPrefs(context: Context) {
 
-    private val prefs = context.getSharedPreferences("stream_prefs", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 
     var platform: Platform
         get() = runCatching {
@@ -17,29 +20,47 @@ class StreamPrefs(context: Context) {
         }.getOrDefault(Platform.YOUTUBE)
         set(value) = prefs.edit().putString(KEY_PLATFORM, value.name).apply()
 
-    var customServer: String
-        get() = prefs.getString(KEY_CUSTOM_SERVER, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_CUSTOM_SERVER, value).apply()
+    /** Servidor guardado para una plataforma editable (Kick o Personalizado). */
+    fun server(platform: Platform): String {
+        if (!platform.serverEditable) return platform.defaultServer
+        // "custom_server" es la clave antigua: se mantiene para Personalizado.
+        val key = if (platform == Platform.CUSTOM) KEY_CUSTOM_SERVER else "server_${platform.name}"
+        return prefs.getString(key, null) ?: platform.defaultServer
+    }
+
+    fun setServer(platform: Platform, server: String) {
+        if (!platform.serverEditable) return
+        val key = if (platform == Platform.CUSTOM) KEY_CUSTOM_SERVER else "server_${platform.name}"
+        prefs.edit().putString(key, server.trim()).apply()
+    }
 
     var rememberKey: Boolean
         get() = prefs.getBoolean(KEY_REMEMBER, false)
         set(value) = prefs.edit().putBoolean(KEY_REMEMBER, value).apply()
 
-    /** La clave solo existe en disco si "recordar" está activo. */
-    var streamKey: String
-        get() = if (rememberKey) prefs.getString(KEY_STREAM_KEY, "") ?: "" else ""
-        set(value) {
-            if (rememberKey) {
-                prefs.edit().putString(KEY_STREAM_KEY, value).apply()
-            } else {
-                prefs.edit().remove(KEY_STREAM_KEY).apply()
-            }
+    /** "Grabar también en el teléfono" al transmitir. */
+    var alsoRecord: Boolean
+        get() = prefs.getBoolean(KEY_ALSO_RECORD, false)
+        set(value) = prefs.edit().putBoolean(KEY_ALSO_RECORD, value).apply()
+
+    /**
+     * Versiones anteriores guardaban la clave EN TEXTO PLANO aquí.
+     * Devuelve esa clave (si existe) y la borra del archivo.
+     */
+    fun takeLegacyPlainKey(): String? {
+        val legacy = prefs.getString(KEY_LEGACY_STREAM_KEY, null)
+        if (prefs.contains(KEY_LEGACY_STREAM_KEY)) {
+            prefs.edit().remove(KEY_LEGACY_STREAM_KEY).commit()
         }
+        return legacy?.takeIf { it.isNotBlank() }
+    }
 
     companion object {
+        const val FILE_NAME = "stream_prefs"
         private const val KEY_PLATFORM = "platform"
         private const val KEY_CUSTOM_SERVER = "custom_server"
         private const val KEY_REMEMBER = "remember_key"
-        private const val KEY_STREAM_KEY = "stream_key"
+        private const val KEY_ALSO_RECORD = "also_record"
+        private const val KEY_LEGACY_STREAM_KEY = "stream_key"
     }
 }

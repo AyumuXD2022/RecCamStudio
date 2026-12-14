@@ -1,7 +1,7 @@
 package com.free.camrecstudio.capture
 
 import android.content.Context
-import android.util.Log
+import com.free.camrecstudio.security.SafeLog
 import com.pedro.encoder.input.gl.render.filters.`object`.SurfaceFilterRender
 import com.pedro.encoder.input.video.Camera2ApiManager
 import com.pedro.encoder.input.video.CameraHelper
@@ -34,7 +34,7 @@ class FaceCamController(private val context: Context) {
                 cam.openCameraFront()
                 camera = cam
             } catch (e: Exception) {
-                Log.e(TAG, "No se pudo abrir la cámara frontal", e)
+                SafeLog.e(TAG, "No se pudo abrir la cámara frontal", e)
             }
         }
 
@@ -51,7 +51,7 @@ class FaceCamController(private val context: Context) {
         try {
             camera?.closeCamera()
         } catch (e: Exception) {
-            Log.w(TAG, "Error al cerrar la cámara", e)
+            SafeLog.w(TAG, "Error al cerrar la cámara", e)
         }
         camera = null
         filter = null

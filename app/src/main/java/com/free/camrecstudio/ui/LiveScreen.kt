@@ -50,11 +50,15 @@ fun LiveScreen(
     droppedFrames: Int,
     fps: Int,
     muted: Boolean,
+    isRecording: Boolean,
+    errorMessage: String?,
     onMute: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isLive = state == StreamState.LIVE
+    // La transmisión se cayó pero la grabación sigue en el teléfono.
+    val streamLost = state == StreamState.FAILED && isRecording
 
     Column(
         modifier = modifier
@@ -82,11 +86,39 @@ fun LiveScreen(
             }
             Spacer(Modifier.height(12.dp))
             LiveTimer()
+        } else if (streamLost) {
+            Text(
+                stringResource(R.string.stream_lost_title),
+                color = RecordRed,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.stream_lost_recording_continues),
+                color = TextPrimary,
+                fontSize = 15.sp
+            )
+            // El mensaje ya viene sin claves (SecretRedactor en el servicio).
+            errorMessage?.let {
+                Spacer(Modifier.height(4.dp))
+                Text(it, color = TextSecondary, fontSize = 12.sp)
+            }
         } else {
             Text(
                 stringResource(R.string.connecting),
                 color = TextSecondary,
                 fontSize = 18.sp
+            )
+        }
+
+        if (isRecording) {
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "● " + stringResource(R.string.recording_to_phone),
+                color = RecordRed,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold
             )
         }
 

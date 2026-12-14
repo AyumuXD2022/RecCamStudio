@@ -23,7 +23,9 @@ android {
         release {
             optimization {
                 enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                // com.pedro.** (RootEncoder): para que R8 le quite los Log.i que filtran la clave
+                // (regla en src/main/keepRules/rules.keep).
+                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**", "com.pedro.**")
             }
         }
     }
@@ -46,6 +48,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.rootencoder)
+    implementation(libs.androidx.datastore.preferences)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

@@ -12,7 +12,7 @@
 
 ## Español
 
-**CamRecStudio** es una app Android para **grabar la pantalla** y **transmitir en vivo** a YouTube, Twitch, Facebook o cualquier servidor RTMP/RTMPS, al estilo de OBS.
+**CamRecStudio** es una app Android para **grabar la pantalla** y **transmitir en vivo** a YouTube, Twitch, Facebook, Kick o cualquier servidor RTMP/RTMPS, al estilo de OBS.
 
 ### Principios
 
@@ -27,20 +27,22 @@
 
 - Grabación de pantalla a **MP4** (H.264 + AAC por hardware), guardada en `Movies/CamRecStudio`.
 - Transmisión en vivo **RTMP/RTMPS** con tu clave de transmisión.
+- **Grabar y transmitir a la vez** con una sola codificación: si la transmisión se cae, la grabación sigue.
 - **Micrófono**, **audio interno** (Android 10+) o la mezcla de ambos.
 - **Burbuja flotante** para pausar, silenciar el micrófono o detener.
 - **Cámara frontal** encima de la pantalla (facecam).
 - Panel en vivo con bitrate, FPS y cuadros perdidos.
 - Ajustes: resolución (720p/1080p), FPS (30/60), bitrate y orientación.
-- La clave de transmisión se guarda **solo en tu teléfono** (si tú lo eliges).
+- La clave de transmisión se guarda **solo en tu teléfono** (si tú lo eliges), **cifrada** con Android Keystore (AES-GCM), fuera de los respaldos y nunca escrita en los registros. La pantalla de la clave bloquea capturas y grabaciones.
 
 ### Servidores por defecto
 
 | Plataforma | Servidor |
 |---|---|
-| YouTube | `rtmp://a.rtmp.youtube.com/live2` |
+| YouTube | `rtmps://a.rtmps.youtube.com:443/live2` |
 | Twitch | `rtmp://live.twitch.tv/app` |
 | Facebook | `rtmps://live-api-s.facebook.com:443/rtmp/` |
+| Kick | `rtmps://fa723fc1b171.global-contribute.live-video.net:443/app` (editable) |
 | Personalizado | Cualquier URL RTMP/RTMPS |
 
 ### Compilar
@@ -67,7 +69,7 @@ Este proyecto se distribuye bajo la licencia **GNU GPL v3.0**. Consulta el archi
 
 ## English
 
-**CamRecStudio** is an Android app to **record your screen** and **live stream** to YouTube, Twitch, Facebook or any RTMP/RTMPS server, OBS-style.
+**CamRecStudio** is an Android app to **record your screen** and **live stream** to YouTube, Twitch, Facebook, Kick or any RTMP/RTMPS server, OBS-style.
 
 ### Principles
 
@@ -82,20 +84,22 @@ Este proyecto se distribuye bajo la licencia **GNU GPL v3.0**. Consulta el archi
 
 - Screen recording to **MP4** (hardware H.264 + AAC), saved to `Movies/CamRecStudio`.
 - **RTMP/RTMPS** live streaming with your stream key.
+- **Record and stream at the same time** with a single encode: if the stream drops, the recording keeps going.
 - **Microphone**, **internal audio** (Android 10+) or both mixed.
 - **Floating bubble** to pause, mute the mic or stop.
 - **Front camera** overlay (facecam).
 - Live panel with bitrate, FPS and dropped frames.
 - Settings: resolution (720p/1080p), FPS (30/60), bitrate and orientation.
-- Your stream key is stored **only on your phone** (if you choose to).
+- Your stream key is stored **only on your phone** (if you choose to), **encrypted** with Android Keystore (AES-GCM), excluded from backups and never written to logs. The key screen blocks screenshots and screen recording.
 
 ### Default servers
 
 | Platform | Server |
 |---|---|
-| YouTube | `rtmp://a.rtmp.youtube.com/live2` |
+| YouTube | `rtmps://a.rtmps.youtube.com:443/live2` |
 | Twitch | `rtmp://live.twitch.tv/app` |
 | Facebook | `rtmps://live-api-s.facebook.com:443/rtmp/` |
+| Kick | `rtmps://fa723fc1b171.global-contribute.live-video.net:443/app` (editable) |
 | Custom | Any RTMP/RTMPS URL |
 
 ### Build

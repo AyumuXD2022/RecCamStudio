@@ -53,17 +53,19 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.free.camrecstudio.capture.CaptureSettings
 import com.free.camrecstudio.capture.MediaPrefs
+import com.free.camrecstudio.capture.CaptureService
 import com.free.camrecstudio.recording.RecentRecordingsRepo
-import com.free.camrecstudio.recording.ScreenRecordService
+import com.free.camrecstudio.security.SecretRedactor
 import com.free.camrecstudio.streaming.Platform
+import com.free.camrecstudio.streaming.StreamKeyStore
 import com.free.camrecstudio.streaming.StreamPrefs
-import com.free.camrecstudio.streaming.StreamService
 import com.free.camrecstudio.streaming.StreamState
 import com.free.camrecstudio.ui.AudioOptions
 import com.free.camrecstudio.ui.qualitySummary
 import com.free.camrecstudio.ui.LiveScreen
 import com.free.camrecstudio.ui.RecentRecordingsRow
 import com.free.camrecstudio.ui.SettingsScreen
+import com.free.camrecstudio.ui.StreamRequest
 import com.free.camrecstudio.ui.StreamScreen
 import com.free.camrecstudio.ui.theme.Background
 import com.free.camrecstudio.ui.theme.CamRecStudioTheme
@@ -73,15 +75,14 @@ import com.free.camrecstudio.ui.theme.Surface
 import com.free.camrecstudio.ui.theme.TextPrimary
 import com.free.camrecstudio.ui.theme.TextSecondary
 import android.net.Uri
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** Pantallas de la app (navegación sencilla por estado). */
 private enum class Screen { HOME, STREAM, LIVE, SETTINGS }
-
-/** Para qué pedimos la captura de pantalla. */
-private enum class CaptureMode { RECORD, STREAM }
 
 class MainActivity : ComponentActivity() {
 
@@ -96,9 +97,10 @@ class MainActivity : ComponentActivity() {
     // Se llama cuando vuelve del permiso de superposición (para activar la burbuja).
     private var onOverlayResult: (() -> Unit)? = null
 
-    // Qué acción está pendiente cuando el usuario conceda la captura.
-    private var captureMode = CaptureMode.RECORD
-    private var pendingEndpoint: String = ""
+    // Qué hacer cuando el usuario conceda la captura de pantalla.
+    // La URL con clave vive solo en memoria y se borra en cuanto se usa.
+    private var pendingRecord = true
+    private var pendingEndpoint: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -107,14 +109,11 @@ class MainActivity : ComponentActivity() {
             ActivityResultContracts.StartActivityForResult()
         ) { result ->
             if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-                if (captureMode == CaptureMode.RECORD) {
-                    startRecordingService(result.resultCode, result.data!!)
-                } else {
-                    startStreamingService(result.resultCode, result.data!!)
-                }
+                startCaptureService(result.resultCode, result.data!!)
             } else {
                 Toast.makeText(this, R.string.capture_denied, Toast.LENGTH_SHORT).show()
             }
+            pendingEndpoint = null
         }
 
         overlayLauncher = registerForActivityResult(
@@ -132,6 +131,7 @@ class MainActivity : ComponentActivity() {
             if (micGranted) {
                 requestScreenCapture()
             } else {
+                pendingEndpoint = null
                 Toast.makeText(this, R.string.need_mic_permission, Toast.LENGTH_LONG).show()
             }
         }
@@ -148,6 +148,8 @@ class MainActivity : ComponentActivity() {
     private fun AppNavigation() {
         val context = LocalContext.current
         val prefs = remember { StreamPrefs(context) }
+        val keyStore = remember { StreamKeyStore(context) }
+        val scope = rememberCoroutineScope()
         val mediaPrefs = remember { MediaPrefs(context) }
         val captureSettings = remember { CaptureSettings(context) }
 
@@ -160,27 +162,36 @@ class MainActivity : ComponentActivity() {
         var bubbleEnabled by remember { mutableStateOf(captureSettings.bubbleEnabled) }
         var facecamEnabled by remember { mutableStateOf(captureSettings.facecamEnabled) }
 
-        val isRecording by ScreenRecordService.isRecording.collectAsState()
-        val streamState by StreamService.state.collectAsState()
-        val bitrate by StreamService.bitrateKbps.collectAsState()
-        val dropped by StreamService.droppedFrames.collectAsState()
-        val muted by StreamService.isMuted.collectAsState()
-        val streamError by StreamService.errorMessage.collectAsState()
+        val isRecording by CaptureService.isRecording.collectAsState()
+        val streamingSession by CaptureService.isStreamingSession.collectAsState()
+        val streamState by CaptureService.streamState.collectAsState()
+        val bitrate by CaptureService.bitrateKbps.collectAsState()
+        val dropped by CaptureService.droppedFrames.collectAsState()
+        val muted by CaptureService.isMuted.collectAsState()
+        val streamError by CaptureService.errorMessage.collectAsState()
 
-        val failedMsg = stringResource(R.string.stream_failed, streamError ?: "")
+        // streamError ya viene sin claves; aun así lo filtramos otra vez.
+        val failedMsg = stringResource(R.string.stream_failed, SecretRedactor.redact(streamError))
 
-        // La navegación de "En vivo" sigue el estado del servicio de streaming.
+        // Una sola vez: pasar la clave antigua (texto plano) al almacén cifrado.
+        LaunchedEffect(Unit) { keyStore.migrateLegacy(prefs) }
+
         LaunchedEffect(streamState) {
-            when (streamState) {
-                StreamState.CONNECTING, StreamState.LIVE -> screen = Screen.LIVE
-                StreamState.FAILED -> {
-                    Toast.makeText(context, failedMsg, Toast.LENGTH_LONG).show()
-                    if (screen == Screen.LIVE) screen = Screen.STREAM
-                }
-                StreamState.STOPPED -> {
-                    if (screen == Screen.LIVE) screen = Screen.HOME
-                }
-                StreamState.IDLE -> {}
+            if (streamState == StreamState.FAILED) {
+                Toast.makeText(context, failedMsg, Toast.LENGTH_LONG).show()
+            }
+        }
+
+        // La pantalla "En vivo" sigue el estado del servicio de captura.
+        LaunchedEffect(streamState, streamingSession) {
+            val streamActive =
+                streamState == StreamState.CONNECTING || streamState == StreamState.LIVE
+            when {
+                streamActive -> screen = Screen.LIVE
+                // Se cayó la transmisión pero la grabación sigue: nos quedamos aquí.
+                screen == Screen.LIVE && streamingSession -> {}
+                screen == Screen.LIVE ->
+                    screen = if (streamState == StreamState.FAILED) Screen.STREAM else Screen.HOME
             }
         }
 
@@ -216,7 +227,8 @@ class MainActivity : ComponentActivity() {
                     onMicChange = onMicChange,
                     onInternalChange = onInternalChange,
                     onToggleRecording = {
-                        if (isRecording) stopRecordingService() else startCapture(CaptureMode.RECORD)
+                        if (isRecording) stopCaptureService()
+                        else startCapture(record = true, endpoint = null)
                     },
                     onGoLive = { screen = Screen.STREAM },
                     onOpenSettings = { screen = Screen.SETTINGS },
@@ -248,25 +260,33 @@ class MainActivity : ComponentActivity() {
                 )
 
                 Screen.STREAM -> StreamScreen(
-                    initialPlatform = prefs.platform,
-                    initialServer = prefs.customServer,
-                    initialKey = prefs.streamKey,
-                    initialRemember = prefs.rememberKey,
+                    prefs = prefs,
+                    keyStore = keyStore,
                     micEnabled = micEnabled,
                     internalEnabled = internalEnabled,
                     onMicChange = onMicChange,
                     onInternalChange = onInternalChange,
                     qualitySummary = summary,
                     onBack = { screen = Screen.HOME },
-                    onStart = { platform, server, key, remember ->
-                        // Guardamos la configuración solo en el teléfono.
-                        prefs.platform = platform
-                        if (platform == Platform.CUSTOM) prefs.customServer = server
-                        prefs.rememberKey = remember
-                        prefs.streamKey = key
+                    onStart = { req: StreamRequest ->
+                        // Configuración no secreta: solo en el teléfono.
+                        prefs.platform = req.platform
+                        prefs.setServer(req.platform, req.server)
+                        prefs.rememberKey = req.rememberKey
+                        prefs.alsoRecord = req.alsoRecord
 
-                        pendingEndpoint = Platform.buildEndpoint(server, key)
-                        startCapture(CaptureMode.STREAM)
+                        // A partir de aquí la clave se oculta en cualquier log o error.
+                        SecretRedactor.register(req.key)
+                        // La clave: cifrada si "Recordar" está marcado; si no, se borra.
+                        scope.launch {
+                            if (req.rememberKey) keyStore.save(req.platform, req.key)
+                            else keyStore.clear(req.platform)
+                        }
+
+                        startCapture(
+                            record = req.alsoRecord,
+                            endpoint = Platform.buildEndpoint(req.server, req.key)
+                        )
                     },
                     modifier = pad
                 )
@@ -277,17 +297,24 @@ class MainActivity : ComponentActivity() {
                     droppedFrames = dropped,
                     fps = fps,
                     muted = muted,
-                    onMute = { sendStreamAction(StreamService.ACTION_MUTE_TOGGLE) },
-                    onStop = { stopStreamingService() },
+                    isRecording = isRecording,
+                    errorMessage = streamError,
+                    onMute = { sendCaptureAction(CaptureService.ACTION_MUTE_TOGGLE) },
+                    onStop = { stopCaptureService() },
                     modifier = pad
                 )
             }
         }
     }
 
-    /** Pide permisos (micrófono/notificaciones) y luego lanza la captura. */
-    private fun startCapture(mode: CaptureMode) {
-        captureMode = mode
+    /**
+     * Pide permisos (micrófono/notificaciones) y luego lanza la captura.
+     * record = grabar MP4; endpoint = URL con clave para transmitir (o null).
+     * Solo grabar, solo transmitir o ambos.
+     */
+    private fun startCapture(record: Boolean, endpoint: String?) {
+        pendingRecord = record
+        pendingEndpoint = endpoint
         val needed = mutableListOf<String>()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
@@ -329,9 +356,9 @@ class MainActivity : ComponentActivity() {
         overlayLauncher.launch(intent)
     }
 
-    /** Envía una acción (silenciar, etc.) al servicio de transmisión en curso. */
-    private fun sendStreamAction(action: String) {
-        startService(Intent(this, StreamService::class.java).apply { this.action = action })
+    /** Envía una acción (silenciar, etc.) al servicio de captura en curso. */
+    private fun sendCaptureAction(action: String) {
+        startService(Intent(this, CaptureService::class.java).apply { this.action = action })
     }
 
     /** Abre una grabación en el reproductor de vídeo del sistema. */
@@ -347,42 +374,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startRecordingService(resultCode: Int, data: Intent) {
+    private fun startCaptureService(resultCode: Int, data: Intent) {
         val m = screenMetrics()
-        val intent = Intent(this, ScreenRecordService::class.java).apply {
-            action = ScreenRecordService.ACTION_START
-            putExtra(ScreenRecordService.EXTRA_RESULT_CODE, resultCode)
-            putExtra(ScreenRecordService.EXTRA_DATA, data)
-            putExtra(ScreenRecordService.EXTRA_WIDTH, m.first)
-            putExtra(ScreenRecordService.EXTRA_HEIGHT, m.second)
-            putExtra(ScreenRecordService.EXTRA_DPI, m.third)
+        val intent = Intent(this, CaptureService::class.java).apply {
+            action = CaptureService.ACTION_START
+            putExtra(CaptureService.EXTRA_RESULT_CODE, resultCode)
+            putExtra(CaptureService.EXTRA_DATA, data)
+            putExtra(CaptureService.EXTRA_WIDTH, m.first)
+            putExtra(CaptureService.EXTRA_HEIGHT, m.second)
+            putExtra(CaptureService.EXTRA_RECORD, pendingRecord)
+            pendingEndpoint?.let { putExtra(CaptureService.EXTRA_ENDPOINT, it) }
         }
         ContextCompat.startForegroundService(this, intent)
     }
 
-    private fun stopRecordingService() {
-        startService(Intent(this, ScreenRecordService::class.java).apply {
-            action = ScreenRecordService.ACTION_STOP
-        })
-    }
-
-    private fun startStreamingService(resultCode: Int, data: Intent) {
-        val m = screenMetrics()
-        val intent = Intent(this, StreamService::class.java).apply {
-            action = StreamService.ACTION_START
-            putExtra(StreamService.EXTRA_RESULT_CODE, resultCode)
-            putExtra(StreamService.EXTRA_DATA, data)
-            putExtra(StreamService.EXTRA_ENDPOINT, pendingEndpoint)
-            putExtra(StreamService.EXTRA_WIDTH, m.first)
-            putExtra(StreamService.EXTRA_HEIGHT, m.second)
-        }
-        ContextCompat.startForegroundService(this, intent)
-    }
-
-    private fun stopStreamingService() {
-        startService(Intent(this, StreamService::class.java).apply {
-            action = StreamService.ACTION_STOP
-        })
+    private fun stopCaptureService() {
+        sendCaptureAction(CaptureService.ACTION_STOP)
     }
 
     /** Tamaño real de la pantalla (ancho, alto, densidad en dpi). */

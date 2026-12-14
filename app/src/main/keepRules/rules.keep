@@ -10,3 +10,14 @@
 #-keepclassmembers class fqcn.of.javascript.interface.for.webview {
 #   public *;
 #}
+# --- Seguridad de claves ---
+# RootEncoder escribe en Logcat (Log.i) los comandos RTMP, y algunos llevan la
+# clave de transmisión dentro (releaseStream / FCPublish / publish).
+# En la versión release eliminamos todas las llamadas a Log.v/d/i para que
+# ninguna clave llegue a Logcat. Log.w/e se quedan: nuestro código los pasa
+# siempre por SafeLog/SecretRedactor.
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

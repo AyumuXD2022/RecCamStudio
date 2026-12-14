@@ -81,4 +81,20 @@
     <string name="support_title">Support the project</string>
     <string name="support_desc">CamRecStudio is free, ad-free and open source. If you find it useful, you can make a voluntary donation.</string>
     <string name="support_link">Donate on Open Collective ›</string>
+
+    <!-- Record + stream and key security -->
+    <string name="platform_kick">Kick</string>
+    <string name="kick_server_hint">Copy the server URL from your Kick dashboard (Settings › Stream).</string>
+    <string name="unencrypted_warning">Unencrypted connection (rtmp://): your key travels unprotected. Use rtmps:// if your server supports it.</string>
+    <string name="show_key">Show</string>
+    <string name="hide_key">Hide</string>
+    <string name="clear_key">Delete %1$s key</string>
+    <string name="also_record">Also record on this phone</string>
+    <string name="start_stream_and_record">Stream and record</string>
+    <string name="stream_lost_title">Stream dropped</string>
+    <string name="stream_lost_recording_continues">Recording continues on your phone.</string>
+    <string name="recording_to_phone">Recording on this phone</string>
+    <string name="notif_streaming_recording">Streaming live and recording…</string>
+    <string name="notif_stream_lost_recording">Stream dropped. Recording continues…</string>
+    <string name="stream_disconnected">The server closed the connection.</string>
 </resources>

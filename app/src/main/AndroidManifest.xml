@@ -51,13 +51,9 @@
             </intent-filter>
         </activity>
 
+        <!-- Un solo servicio: una codificación que alimenta el MP4 y/o la transmisión -->
         <service
-            android:name=".recording.ScreenRecordService"
-            android:exported="false"
-            android:foregroundServiceType="mediaProjection|microphone|camera" />
-
-        <service
-            android:name=".streaming.StreamService"
+            android:name=".capture.CaptureService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection|microphone|camera" />
     </application>
