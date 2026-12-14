@@ -45,14 +45,18 @@ class StreamPrefs(context: Context) {
 
     /**
      * Versiones anteriores guardaban la clave EN TEXTO PLANO aquí.
-     * Devuelve esa clave (si existe) y la borra del archivo.
+     * Devuelve esa clave (si existe) SIN borrarla: se borra con
+     * [clearLegacyPlainKey] solo después de guardarla cifrada, para no perderla
+     * si el cifrado falla.
      */
-    fun takeLegacyPlainKey(): String? {
-        val legacy = prefs.getString(KEY_LEGACY_STREAM_KEY, null)
+    fun legacyPlainKey(): String? =
+        prefs.getString(KEY_LEGACY_STREAM_KEY, null)?.takeIf { it.isNotBlank() }
+
+    /** Borra la clave antigua en texto plano (si existe). */
+    fun clearLegacyPlainKey() {
         if (prefs.contains(KEY_LEGACY_STREAM_KEY)) {
             prefs.edit().remove(KEY_LEGACY_STREAM_KEY).commit()
         }
-        return legacy?.takeIf { it.isNotBlank() }
     }
 
     companion object {
