@@ -483,7 +483,8 @@ class CaptureService : Service(), ConnectChecker {
 
     /**
      * Pausar solo existe al grabar sin transmitir (una transmisión no se pausa).
-     * En pausa se detienen la pantalla y el audio: los codificadores no trabajan.
+     * En pausa se detienen la pantalla, el audio y la cámara frontal: los
+     * codificadores no trabajan.
      */
     private fun togglePause() {
         val stream = genericStream ?: return
@@ -494,6 +495,7 @@ class CaptureService : Service(), ConnectChecker {
                 stream.resumeRecord()
                 screenSource?.resume()
                 pausableAudio?.resume()
+                facecam?.resume()
                 // Al reanudar, el MP4 espera un cuadro completo para seguir:
                 // lo pedimos ya para no perder hasta 2 segundos.
                 stream.requestKeyframe()
@@ -501,6 +503,7 @@ class CaptureService : Service(), ConnectChecker {
                 stream.pauseRecord()
                 screenSource?.pause()
                 pausableAudio?.pause()
+                facecam?.pause()
             }
             _isPaused.value = !_isPaused.value
             // El contador se detiene durante la pausa.
