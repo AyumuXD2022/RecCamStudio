@@ -12,7 +12,6 @@ import androidx.annotation.RequiresApi
 import com.free.camrecstudio.security.SafeLog
 import com.pedro.library.base.StreamBase
 import com.pedro.library.base.recording.RecordController
-import com.pedro.library.util.AndroidMuxerRecordController
 import java.io.File
 import java.io.FileDescriptor
 import java.io.IOException
@@ -58,6 +57,8 @@ class RecordingOutput(private val context: Context) {
             stream.startRecord(displayName) { }
         } else {
             legacyFile.parentFile?.let { if (!it.exists()) it.mkdirs() }
+            // Grabador seguro al pausar (ver PauseSafeRecordController).
+            stream.setRecordController(PauseSafeRecordController())
             stream.startRecord(legacyFile.absolutePath) { }
         }
     }
@@ -122,13 +123,14 @@ class RecordingOutput(private val context: Context) {
     }
 
     /**
-     * El grabador normal de RootEncoder (MediaMuxer), pero escribiendo en un
-     * descriptor de archivo en lugar de una ruta. RootEncoder solo arranca la
-     * grabación con una ruta, así que aquí la cambiamos por el descriptor.
+     * El grabador seguro al pausar ([PauseSafeRecordController]), pero
+     * escribiendo en un descriptor de archivo en lugar de una ruta. RootEncoder
+     * solo arranca la grabación con una ruta, así que aquí la cambiamos por el
+     * descriptor.
      */
     private class FileDescriptorRecordController(
         private val fd: FileDescriptor,
-        private val inner: RecordController = AndroidMuxerRecordController()
+        private val inner: RecordController = PauseSafeRecordController()
     ) : RecordController by inner {
         override fun startRecord(
             path: String,

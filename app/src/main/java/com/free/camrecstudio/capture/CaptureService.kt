@@ -26,9 +26,9 @@ import com.free.camrecstudio.security.SecretRedactor
 import com.free.camrecstudio.streaming.StreamState
 import com.pedro.common.ConnectChecker
 import com.pedro.common.StreamingStatsReport
+import com.pedro.encoder.TimestampMode
 import com.pedro.encoder.input.sources.audio.AudioSource
 import com.pedro.encoder.input.sources.video.NoVideoSource
-import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.library.generic.GenericStream
 import com.pedro.library.util.QueueAwareBitrateAdapter
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +55,11 @@ import kotlinx.coroutines.flow.StateFlow
  * vídeo ni se oiga), y si la batería llega al 3 % sin cargador detiene y guarda
  * la grabación antes de que el teléfono se apague y el MP4 quede dañado.
  *
+ * Pausa (solo al grabar sin transmitir): se detienen la captura de pantalla
+ * ([PausableScreenSource]) y el audio ([PausableAudioSource]). Sin cuadros ni
+ * sonido, los codificadores no trabajan y el micrófono se apaga. Al reanudar,
+ * RootEncoder resta el tiempo pausado, así que el MP4 sigue sin hueco.
+ *
  * Orden obligatorio en Android 14+: primero pasar a primer plano y luego
  * crear el MediaProjection.
  */
@@ -64,6 +69,9 @@ class CaptureService : Service(), ConnectChecker {
 
     private var genericStream: GenericStream? = null
     private var audioSource: AudioSource? = null
+    // Envoltorios que permiten pausar sin cortar la grabación.
+    private var screenSource: PausableScreenSource? = null
+    private var pausableAudio: PausableAudioSource? = null
     private var bubble: FloatingBubbleController? = null
     private var facecam: FaceCamController? = null
     private var output: RecordingOutput? = null
@@ -168,18 +176,23 @@ class CaptureService : Service(), ConnectChecker {
 
             // Fuente de audio según las opciones (mic / interno / mezcla / ninguno).
             val audio = AudioSources.build(MediaPrefs(this), projection)
-            audioSource = audio.source
+            audioSource = audio.source // la fuente real: para silenciar el micrófono
             _micActive.value = audio.usesMic
+            val audioWrapper = PausableAudioSource(audio.source)
+            pausableAudio = audioWrapper
 
             // Un único GenericStream = una única codificación para MP4 y RTMP.
-            val stream = GenericStream(applicationContext, this, NoVideoSource(), audio.source)
+            val stream = GenericStream(applicationContext, this, NoVideoSource(), audioWrapper)
             genericStream = stream
+            // Tiempos según el reloj real (es el valor por defecto; lo fijamos por si
+            // cambia): así, tras una pausa, audio y vídeo siguen sincronizados.
+            stream.setTimestampMode(TimestampMode.CLOCK, TimestampMode.CLOCK)
             // Si Android corta la captura (botón "Dejar de compartir" de la barra de
             // estado, bloquear el teléfono en Android 14+...), lo detenemos todo y
             // guardamos el vídeo; si no, seguiría "grabando" una imagen congelada.
-            stream.changeVideoSource(
-                ScreenSource(applicationContext, projection, projectionStoppedCallback)
-            )
+            val screen = PausableScreenSource(applicationContext, projection, projectionStoppedCallback)
+            screenSource = screen
+            stream.changeVideoSource(screen)
 
             val videoReady = stream.prepareVideo(
                 vWidth, vHeight, settings.videoBitrateBps,
@@ -308,6 +321,8 @@ class CaptureService : Service(), ConnectChecker {
         }
         genericStream = null
         audioSource = null
+        screenSource = null
+        pausableAudio = null
 
         // Guardamos el archivo ANTES de avisar que terminó, para que la lista
         // de "grabaciones recientes" lo encuentre al instante.
@@ -437,12 +452,27 @@ class CaptureService : Service(), ConnectChecker {
         bubble?.update(muted, _isPaused.value)
     }
 
-    /** Pausar solo existe al grabar sin transmitir (una transmisión no se pausa). */
+    /**
+     * Pausar solo existe al grabar sin transmitir (una transmisión no se pausa).
+     * En pausa se detienen la pantalla y el audio: los codificadores no trabajan.
+     */
     private fun togglePause() {
         val stream = genericStream ?: return
         if (!stream.isRecording || stream.isStreaming) return
         try {
-            if (_isPaused.value) stream.resumeRecord() else stream.pauseRecord()
+            if (_isPaused.value) {
+                // Primero el MP4 (resta el tiempo pausado) y luego las fuentes.
+                stream.resumeRecord()
+                screenSource?.resume()
+                pausableAudio?.resume()
+                // Al reanudar, el MP4 espera un cuadro completo para seguir:
+                // lo pedimos ya para no perder hasta 2 segundos.
+                stream.requestKeyframe()
+            } else {
+                stream.pauseRecord()
+                screenSource?.pause()
+                pausableAudio?.pause()
+            }
             _isPaused.value = !_isPaused.value
             // El contador se detiene durante la pausa.
             _recordingClock.value = _recordingClock.value?.let {
