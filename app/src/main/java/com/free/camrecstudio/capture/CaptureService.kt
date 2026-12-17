@@ -169,6 +169,7 @@ class CaptureService : Service(), ConnectChecker {
             // Fuente de audio según las opciones (mic / interno / mezcla / ninguno).
             val audio = AudioSources.build(MediaPrefs(this), projection)
             audioSource = audio.source
+            _micActive.value = audio.usesMic
 
             // Un único GenericStream = una única codificación para MP4 y RTMP.
             val stream = GenericStream(applicationContext, this, NoVideoSource(), audio.source)
@@ -222,7 +223,11 @@ class CaptureService : Service(), ConnectChecker {
 
             _isMuted.value = false
             _isPaused.value = false
-            showBubbleIfEnabled(settings, canPause = record && !streaming)
+            showBubbleIfEnabled(
+                settings,
+                canPause = record && !streaming,
+                canMute = audio.usesMic
+            )
             alertedLowBattery = false
             alertedHeat = HeatLevel.NORMAL
             healthMonitor = DeviceHealthMonitor(this) { onDeviceHealth(it) }.also { it.start() }
@@ -313,6 +318,8 @@ class CaptureService : Service(), ConnectChecker {
 
         _isRecording.value = false
         _isPaused.value = false
+        _isMuted.value = false
+        _micActive.value = false
         _recordingClock.value = null
         _liveClock.value = null
         _bitrateKbps.value = 0
@@ -422,6 +429,8 @@ class CaptureService : Service(), ConnectChecker {
     // ------------------------------------------------------ controles en vivo
 
     private fun toggleMute() {
+        // Sin micrófono en esta sesión (o sin sesión) no hay nada que silenciar.
+        if (genericStream == null || !_micActive.value) return
         val muted = !_isMuted.value
         AudioSources.setMuted(audioSource, muted)
         _isMuted.value = muted
@@ -445,7 +454,11 @@ class CaptureService : Service(), ConnectChecker {
         }
     }
 
-    private fun showBubbleIfEnabled(settings: CaptureSettings, canPause: Boolean) {
+    private fun showBubbleIfEnabled(
+        settings: CaptureSettings,
+        canPause: Boolean,
+        canMute: Boolean
+    ) {
         if (!settings.bubbleEnabled) return
         if (!android.provider.Settings.canDrawOverlays(this)) return
         val controller = FloatingBubbleController(
@@ -454,7 +467,7 @@ class CaptureService : Service(), ConnectChecker {
             onPauseToggle = { togglePause() },
             onStop = { stopAll(keepFailedState = false) }
         )
-        controller.show(showPause = canPause)
+        controller.show(showPause = canPause, showMute = canMute)
         bubble = controller
     }
 
@@ -635,6 +648,10 @@ class CaptureService : Service(), ConnectChecker {
 
         private val _isMuted = MutableStateFlow(false)
         val isMuted: StateFlow<Boolean> = _isMuted
+
+        /** true si la sesión actual graba el micrófono (solo así se muestra "Silenciar"). */
+        private val _micActive = MutableStateFlow(false)
+        val micActive: StateFlow<Boolean> = _micActive
 
         /** true mientras la sesión actual incluye transmisión (aunque se haya caído). */
         private val _isStreamingSession = MutableStateFlow(false)

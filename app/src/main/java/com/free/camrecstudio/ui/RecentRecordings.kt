@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.free.camrecstudio.R
+import com.free.camrecstudio.capture.ElapsedClock
 import com.free.camrecstudio.recording.RecentRecordingsRepo
 import com.free.camrecstudio.ui.theme.Border
 import com.free.camrecstudio.ui.theme.RecordRed
@@ -151,11 +152,9 @@ private fun CardAction(label: String, color: androidx.compose.ui.graphics.Color,
     )
 }
 
-private fun formatDuration(ms: Long): String {
-    if (ms <= 0) return "--:--"
-    val totalSec = ms / 1000
-    return "%02d:%02d".format(totalSec / 60, totalSec % 60)
-}
+/** "05:07" o, pasada una hora, "1:15:00" (mismo formato que el contador). */
+private fun formatDuration(ms: Long): String =
+    if (ms <= 0) "--:--" else ElapsedClock.format(ms)
 
 /**
  * Lee la duración REAL del archivo MP4 con MediaMetadataRetriever (en segundo plano).

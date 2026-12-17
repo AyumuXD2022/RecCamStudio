@@ -90,6 +90,7 @@ import android.provider.MediaStore
 import androidx.activity.result.IntentSenderRequest
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -253,18 +254,26 @@ class MainActivity : ComponentActivity() {
         val reducedKbps by CaptureService.reducedBitrateKbps.collectAsState()
         val deviceHealth by CaptureService.deviceHealth.collectAsState()
         val muted by CaptureService.isMuted.collectAsState()
+        val micActive by CaptureService.micActive.collectAsState()
         val streamError by CaptureService.errorMessage.collectAsState()
         val liveClock by CaptureService.liveClock.collectAsState()
-
-        // streamError ya viene sin claves; aun así lo filtramos otra vez.
-        val failedMsg = stringResource(R.string.stream_failed, SecretRedactor.redact(streamError))
 
         // Una sola vez: pasar la clave antigua (texto plano) al almacén cifrado.
         LaunchedEffect(Unit) { keyStore.migrateLegacy(prefs) }
 
-        LaunchedEffect(streamState) {
-            if (streamState == StreamState.FAILED) {
-                Toast.makeText(context, failedMsg, Toast.LENGTH_LONG).show()
+        // Aviso de error solo cuando la transmisión FALLA mientras la app está abierta.
+        // drop(1) ignora el estado que ya había al crear la pantalla: así el aviso no
+        // se repite al girar el teléfono (el servicio guarda FAILED hasta la próxima sesión).
+        LaunchedEffect(Unit) {
+            CaptureService.streamState.drop(1).collect { state ->
+                if (state == StreamState.FAILED) {
+                    // El error ya viene sin claves; aun así lo filtramos otra vez.
+                    val reason = SecretRedactor.redact(CaptureService.errorMessage.value)
+                    Toast.makeText(
+                        context, context.getString(R.string.stream_failed, reason),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         }
 
@@ -431,6 +440,7 @@ class MainActivity : ComponentActivity() {
                     droppedFrames = dropped,
                     fps = fps,
                     muted = muted,
+                    micActive = micActive,
                     isRecording = isRecording,
                     errorMessage = streamError,
                     reducedBitrateKbps = reducedKbps,

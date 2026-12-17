@@ -19,7 +19,10 @@ import com.pedro.encoder.input.sources.audio.NoAudioSource
  */
 object AudioSources {
 
-    data class Selection(val source: AudioSource, val audioEnabled: Boolean)
+    data class Selection(val source: AudioSource, val audioEnabled: Boolean) {
+        /** true si se graba el micrófono (solo o mezclado): el botón "Silenciar" tiene sentido. */
+        val usesMic: Boolean get() = source is MicrophoneSource || source is MixAudioSource
+    }
 
     /** true si el audio interno existe en este teléfono (Android 10+). */
     val internalAudioSupported: Boolean
@@ -44,13 +47,16 @@ object AudioSources {
         }
     }
 
-    /** Silencia o reactiva la fuente de audio activa (si lo soporta). */
+    /**
+     * Silencia o reactiva SOLO el micrófono. En la mezcla, MixAudioSource.mute()
+     * silencia el micrófono y deja sonar el audio interno.
+     */
     fun setMuted(source: AudioSource?, muted: Boolean) {
         when (source) {
             is MixAudioSource -> if (muted) source.mute() else source.unMute()
             is MicrophoneSource -> if (muted) source.mute() else source.unMute()
-            is InternalAudioSource -> if (muted) source.mute() else source.unMute()
-            else -> {} // NoAudioSource u otros: nada que silenciar
+            // Solo audio interno o sin audio: no hay micrófono que silenciar.
+            else -> {}
         }
     }
 }

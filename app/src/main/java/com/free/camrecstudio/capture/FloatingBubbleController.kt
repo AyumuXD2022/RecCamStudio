@@ -34,7 +34,11 @@ class FloatingBubbleController(
 
     private val dp = context.resources.displayMetrics.density
 
-    fun show(showPause: Boolean) {
+    /**
+     * @param showPause solo al grabar sin transmitir.
+     * @param showMute solo si se graba el micrófono.
+     */
+    fun show(showPause: Boolean, showMute: Boolean) {
         if (rootView != null) return
 
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -63,12 +67,15 @@ class FloatingBubbleController(
             setPadding(pad, pad, pad, pad)
         }
 
-        muteButton = iconButton(android.R.drawable.ic_btn_speak_now) { onMuteToggle() }
-        pauseButton = iconButton(android.R.drawable.ic_media_pause) { onPauseToggle() }
+        if (showMute) {
+            muteButton = iconButton(android.R.drawable.ic_btn_speak_now) { onMuteToggle() }
+                .also { container.addView(it) }
+        }
+        if (showPause) {
+            pauseButton = iconButton(android.R.drawable.ic_media_pause) { onPauseToggle() }
+                .also { container.addView(it) }
+        }
         val stopButton = iconButton(android.R.drawable.ic_menu_close_clear_cancel) { onStop() }
-
-        container.addView(muteButton)
-        if (showPause) container.addView(pauseButton)
         container.addView(stopButton)
 
         rootView = container

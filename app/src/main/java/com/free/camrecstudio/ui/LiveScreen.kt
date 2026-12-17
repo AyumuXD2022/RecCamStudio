@@ -47,6 +47,7 @@ fun LiveScreen(
     droppedFrames: Int,
     fps: Int,
     muted: Boolean,
+    micActive: Boolean,
     isRecording: Boolean,
     errorMessage: String?,
     reducedBitrateKbps: Int?,
@@ -154,26 +155,30 @@ fun LiveScreen(
 
         Spacer(Modifier.height(32.dp))
 
-        // Silenciar / activar micrófono.
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (muted) RecordRed else Surface)
-                .border(1.dp, if (muted) RecordRed else SelectionBlue, RoundedCornerShape(14.dp))
-                .clickable { onMute() },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = stringResource(if (muted) R.string.unmute_mic else R.string.mute_mic),
-                color = if (muted) Color.White else SelectionBlue,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
+        // Silenciar / activar micrófono (solo si esta sesión graba el micrófono).
+        if (micActive) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (muted) RecordRed else Surface)
+                    .border(
+                        1.dp, if (muted) RecordRed else SelectionBlue, RoundedCornerShape(14.dp)
+                    )
+                    .clickable { onMute() },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(if (muted) R.string.unmute_mic else R.string.mute_mic),
+                    color = if (muted) Color.White else SelectionBlue,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
 
-        Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
+        }
 
         // Detener.
         Button(
