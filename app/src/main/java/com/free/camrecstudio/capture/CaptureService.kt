@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.free.camrecstudio.MainActivity
@@ -80,6 +81,21 @@ class CaptureService : Service(), ConnectChecker {
     // Bitrate adaptativo (solo existe mientras se transmite con la opción activada).
     @Volatile private var bitrateAdapter: QueueAwareBitrateAdapter? = null
     private var maxBitrateBps = 0
+    // Cuándo llegó el último dato de FPS (para saber si la pantalla está quieta).
+    @Volatile private var lastFpsAtMs = 0L
+
+    /**
+     * El contador de FPS solo avisa cuando llega un cuadro. Si la pantalla está
+     * quieta (o en pausa) y no sale ninguno en 2 s, de verdad son 0 FPS.
+     * Se revisa cada segundo mientras dura la sesión.
+     */
+    private val fpsWatchdog = object : Runnable {
+        override fun run() {
+            if (stopping || genericStream == null) return
+            if (SystemClock.elapsedRealtime() - lastFpsAtMs > FPS_STALE_MS) _realFps.value = 0
+            mainHandler.postDelayed(this, 1_000L)
+        }
+    }
 
     // Batería y calor.
     private var healthMonitor: DeviceHealthMonitor? = null
@@ -158,6 +174,8 @@ class CaptureService : Service(), ConnectChecker {
         _errorMessage.value = null
         _bitrateKbps.value = 0
         _droppedFrames.value = 0
+        _realFps.value = 0
+        lastFpsAtMs = 0L
         _isStreamingSession.value = streaming
 
         try {
@@ -187,6 +205,15 @@ class CaptureService : Service(), ConnectChecker {
             // Tiempos según el reloj real (es el valor por defecto; lo fijamos por si
             // cambia): así, tras una pausa, audio y vídeo siguen sincronizados.
             stream.setTimestampMode(TimestampMode.CLOCK, TimestampMode.CLOCK)
+            // FPS reales: RootEncoder cuenta cada segundo los cuadros que salen
+            // del codificador (llega desde su hilo; StateFlow lo admite).
+            stream.setFpsListener { fps ->
+                lastFpsAtMs = SystemClock.elapsedRealtime()
+                _realFps.value = fps
+            }
+            lastFpsAtMs = SystemClock.elapsedRealtime()
+            mainHandler.removeCallbacks(fpsWatchdog)
+            mainHandler.postDelayed(fpsWatchdog, FPS_STALE_MS)
             // Si Android corta la captura (botón "Dejar de compartir" de la barra de
             // estado, bloquear el teléfono en Android 14+...), lo detenemos todo y
             // guardamos el vídeo; si no, seguiría "grabando" una imagen congelada.
@@ -302,6 +329,7 @@ class CaptureService : Service(), ConnectChecker {
     private fun stopAll(keepFailedState: Boolean) {
         if (stopping) return
         stopping = true
+        mainHandler.removeCallbacks(fpsWatchdog)
         bitrateAdapter = null
         healthMonitor?.stop()
         healthMonitor = null
@@ -339,6 +367,7 @@ class CaptureService : Service(), ConnectChecker {
         _liveClock.value = null
         _bitrateKbps.value = 0
         _droppedFrames.value = 0
+        _realFps.value = 0
         _isStreamingSession.value = false
         _reducedBitrateKbps.value = null
         _deviceHealth.value = null
@@ -710,6 +739,11 @@ class CaptureService : Service(), ConnectChecker {
 
         private val _droppedFrames = MutableStateFlow(0)
         val droppedFrames: StateFlow<Int> = _droppedFrames
+
+        /** Cuadros por segundo que de verdad salen del codificador (no el ajuste). */
+        private val _realFps = MutableStateFlow(0)
+        val realFps: StateFlow<Int> = _realFps
+        private const val FPS_STALE_MS = 2_000L
 
         /** Batería y temperatura durante la sesión (null si no hay captura). */
         private val _deviceHealth = MutableStateFlow<DeviceHealth?>(null)

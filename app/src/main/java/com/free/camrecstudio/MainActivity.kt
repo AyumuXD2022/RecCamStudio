@@ -251,6 +251,7 @@ class MainActivity : ComponentActivity() {
         val streamState by CaptureService.streamState.collectAsState()
         val bitrate by CaptureService.bitrateKbps.collectAsState()
         val dropped by CaptureService.droppedFrames.collectAsState()
+        val realFps by CaptureService.realFps.collectAsState()
         val reducedKbps by CaptureService.reducedBitrateKbps.collectAsState()
         val deviceHealth by CaptureService.deviceHealth.collectAsState()
         val muted by CaptureService.isMuted.collectAsState()
@@ -438,7 +439,7 @@ class MainActivity : ComponentActivity() {
                     state = streamState,
                     bitrateKbps = bitrate,
                     droppedFrames = dropped,
-                    fps = fps,
+                    fps = realFps,
                     muted = muted,
                     micActive = micActive,
                     isRecording = isRecording,
