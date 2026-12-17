@@ -473,18 +473,33 @@ class CaptureService : Service(), ConnectChecker {
 
     // ------------------------------- eventos de RootEncoder (otros hilos)
 
+    /**
+     * true si un aviso de RootEncoder ya no sirve: el servicio se detuvo (o se
+     * está deteniendo). Esos avisos llegan desde otro hilo y pueden llegar TARDE;
+     * si los aplicáramos, la pantalla se quedaría en "Conectando…" para siempre
+     * aunque ya no haya transmisión.
+     */
+    private fun isStale(): Boolean = stopping || genericStream == null
+
     override fun onConnectionStarted(url: String) {
         // No usamos "url": lleva la clave dentro.
-        _streamState.value = StreamState.CONNECTING
+        // En el hilo principal y en orden con los demás avisos (ver isStale()).
+        mainHandler.post {
+            if (isStale()) return@post
+            _streamState.value = StreamState.CONNECTING
+        }
     }
 
     override fun onConnectionSuccess() {
-        _streamState.value = StreamState.LIVE
-        // El tiempo "en vivo" empieza en la primera conexión; una reconexión no lo reinicia.
-        _liveClock.compareAndSet(null, ElapsedClock.startedNow())
-        // Tras conectar (o reconectar) el adaptador empieza de cero, al máximo.
-        bitrateAdapter?.reset()
+        // También en el hilo principal: si "conectado" no esperara su turno,
+        // un "conectando" anterior todavía en cola podría pisarlo.
         mainHandler.post {
+            if (isStale()) return@post
+            _streamState.value = StreamState.LIVE
+            // El tiempo "en vivo" empieza en la primera conexión; una reconexión no lo reinicia.
+            _liveClock.compareAndSet(null, ElapsedClock.startedNow())
+            // Tras conectar (o reconectar) el adaptador empieza de cero, al máximo.
+            bitrateAdapter?.reset()
             if (_isRecording.value) {
                 updateNotification(getString(R.string.notif_streaming_recording))
             }
