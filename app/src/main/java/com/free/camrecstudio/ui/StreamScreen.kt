@@ -116,8 +116,15 @@ fun StreamScreen(
     // Al cambiar de plataforma: ocultar la clave y cargar (descifrar) la guardada.
     LaunchedEffect(platform) {
         showKey = false
-        if (platform !in servers) servers[platform] = prefs.server(platform)
-        if (platform !in keys) keys[platform] = keyStore.load(platform).orEmpty()
+        val p = platform
+        if (p !in servers) servers[p] = prefs.server(p)
+        if (p !in keys) {
+            // Descifrar tarda un momento. Si mientras tanto el usuario pegó o
+            // escribió una clave (o pulsó "Borrar clave"), respetamos lo suyo y
+            // no la reemplazamos con la guardada.
+            val loaded = keyStore.load(p).orEmpty()
+            if (p !in keys) keys[p] = loaded
+        }
     }
 
     val server = servers[platform] ?: prefs.server(platform)
