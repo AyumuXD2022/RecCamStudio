@@ -18,6 +18,11 @@ import kotlinx.coroutines.delay
 fun rememberElapsedText(clock: ElapsedClock?): String {
     var now by remember { mutableLongStateOf(ElapsedClock.now()) }
     LaunchedEffect(clock) {
+        now = ElapsedClock.now()
+        // Sin reloj (no se graba) o en pausa, el tiempo no cambia: no hace falta
+        // refrescar. Cuando el servicio empieza o reanuda, "clock" cambia y este
+        // bloque vuelve a arrancar.
+        if (clock == null || clock.pausedAtMs != null) return@LaunchedEffect
         while (true) {
             now = ElapsedClock.now()
             delay(250)
