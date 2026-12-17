@@ -185,12 +185,12 @@ class CaptureService : Service(), ConnectChecker {
                 vWidth, vHeight, settings.videoBitrateBps,
                 fps = settings.fps, rotation = 0
             )
-            val audioReady = if (audio.audioEnabled) {
-                stream.prepareAudio(
-                    RecordingConfig.AUDIO_SAMPLE_RATE, true, RecordingConfig.AUDIO_BITRATE,
-                    echoCanceler = true, noiseSuppressor = true
-                )
-            } else true
+            // Siempre: RootEncoder arranca el codificador de audio aunque se elija
+            // "sin audio" (en ese caso la fuente es SilentAudioSource).
+            val audioReady = stream.prepareAudio(
+                RecordingConfig.AUDIO_SAMPLE_RATE, true, RecordingConfig.AUDIO_BITRATE,
+                echoCanceler = true, noiseSuppressor = true
+            )
 
             if (!videoReady || !audioReady) {
                 fail(getString(R.string.record_error), streaming)

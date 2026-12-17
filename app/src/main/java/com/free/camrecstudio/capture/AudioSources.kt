@@ -6,20 +6,19 @@ import com.pedro.encoder.input.sources.audio.AudioSource
 import com.pedro.encoder.input.sources.audio.InternalAudioSource
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.audio.MixAudioSource
-import com.pedro.encoder.input.sources.audio.NoAudioSource
 
 /**
  * Elige la fuente de audio de RootEncoder según las opciones del usuario:
  *  - micrófono + interno -> MixAudioSource (mezcla ambos)
  *  - solo micrófono       -> MicrophoneSource
  *  - solo interno         -> InternalAudioSource (AudioPlaybackCapture, Android 10+)
- *  - ninguno              -> NoAudioSource (vídeo sin sonido)
+ *  - ninguno              -> SilentAudioSource (pista de audio en silencio)
  *
  * El audio interno solo existe en Android 10+; en versiones viejas se ignora.
  */
 object AudioSources {
 
-    data class Selection(val source: AudioSource, val audioEnabled: Boolean) {
+    data class Selection(val source: AudioSource) {
         /** true si se graba el micrófono (solo o mezclado): el botón "Silenciar" tiene sentido. */
         val usesMic: Boolean get() = source is MicrophoneSource || source is MixAudioSource
     }
@@ -40,10 +39,11 @@ object AudioSources {
         val internal = prefs.internalAudioEnabled && internalAudioSupported
 
         return when {
-            mic && internal -> Selection(MixAudioSource(projection), true)
-            mic && !internal -> Selection(MicrophoneSource(), true)
-            !mic && internal -> Selection(InternalAudioSource(projection), true)
-            else -> Selection(NoAudioSource(), false)
+            mic && internal -> Selection(MixAudioSource(projection))
+            mic && !internal -> Selection(MicrophoneSource())
+            !mic && internal -> Selection(InternalAudioSource(projection))
+            // Sin audio: pista de audio en silencio (ver SilentAudioSource).
+            else -> Selection(SilentAudioSource())
         }
     }
 
