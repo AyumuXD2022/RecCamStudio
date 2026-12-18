@@ -46,11 +46,15 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.CamRecStudio">
+        <!-- configChanges: al girar (o cambiar tamaño/tema) la pantalla NO se recrea;
+             Compose la redibuja. Así la clave escrita, que solo vive en memoria
+             y no se guarda en el estado de Android, no se pierde al girar. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
             android:theme="@style/Theme.CamRecStudio"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
