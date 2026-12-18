@@ -567,6 +567,10 @@ class CaptureService : Service(), ConnectChecker {
             _streamState.value = StreamState.LIVE
             // El tiempo "en vivo" empieza en la primera conexión; una reconexión no lo reinicia.
             _liveClock.compareAndSet(null, ElapsedClock.startedNow())
+            // RootEncoder gasta un reintento en cada reconexión y no los devuelve
+            // al conectar: sin esto, tras 3 caídas superadas la 4.ª sería definitiva.
+            // Así cada caída nueva vuelve a tener sus MAX_RETRIES intentos.
+            rtmpStream?.getStreamClient()?.setReTries(MAX_RETRIES)
             // Tras conectar (o reconectar) el adaptador empieza de cero, al máximo.
             bitrateAdapter?.reset()
             if (_isRecording.value) {
