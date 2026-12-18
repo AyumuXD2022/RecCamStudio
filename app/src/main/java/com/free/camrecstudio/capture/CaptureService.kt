@@ -30,7 +30,7 @@ import com.pedro.common.StreamingStatsReport
 import com.pedro.encoder.TimestampMode
 import com.pedro.encoder.input.sources.audio.AudioSource
 import com.pedro.encoder.input.sources.video.NoVideoSource
-import com.pedro.library.generic.GenericStream
+import com.pedro.library.rtmp.RtmpStream
 import com.pedro.library.util.QueueAwareBitrateAdapter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -68,7 +68,7 @@ class CaptureService : Service(), ConnectChecker {
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private var genericStream: GenericStream? = null
+    private var rtmpStream: RtmpStream? = null
     private var audioSource: AudioSource? = null
     // Envoltorios que permiten pausar sin cortar la grabación.
     private var screenSource: PausableScreenSource? = null
@@ -91,7 +91,7 @@ class CaptureService : Service(), ConnectChecker {
      */
     private val fpsWatchdog = object : Runnable {
         override fun run() {
-            if (stopping || genericStream == null) return
+            if (stopping || rtmpStream == null) return
             if (SystemClock.elapsedRealtime() - lastFpsAtMs > FPS_STALE_MS) _realFps.value = 0
             mainHandler.postDelayed(this, 1_000L)
         }
@@ -106,7 +106,7 @@ class CaptureService : Service(), ConnectChecker {
     private val projectionStoppedCallback = object : MediaProjection.Callback() {
         override fun onStop() {
             mainHandler.post {
-                if (!stopping && genericStream != null) {
+                if (!stopping && rtmpStream != null) {
                     SafeLog.w(TAG, "El sistema detuvo la captura de pantalla")
                     stopAll(keepFailedState = false)
                 }
@@ -123,7 +123,7 @@ class CaptureService : Service(), ConnectChecker {
                 val record = intent.getBooleanExtra(EXTRA_RECORD, false)
                 // La URL con clave solo vive en memoria: nunca se guarda ni se registra.
                 val endpoint = intent.getStringExtra(EXTRA_ENDPOINT)?.takeIf { it.isNotBlank() }
-                if (data != null && (record || endpoint != null) && genericStream == null) {
+                if (data != null && (record || endpoint != null) && rtmpStream == null) {
                     start(
                         resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0),
                         data = data,
@@ -132,7 +132,7 @@ class CaptureService : Service(), ConnectChecker {
                         record = record,
                         endpoint = endpoint
                     )
-                } else if (genericStream == null) {
+                } else if (rtmpStream == null) {
                     stopSelf()
                 }
             }
@@ -199,9 +199,16 @@ class CaptureService : Service(), ConnectChecker {
             val audioWrapper = PausableAudioSource(audio.source)
             pausableAudio = audioWrapper
 
-            // Un único GenericStream = una única codificación para MP4 y RTMP.
-            val stream = GenericStream(applicationContext, this, NoVideoSource(), audioWrapper)
-            genericStream = stream
+            // Un único RtmpStream = una única codificación para MP4 y RTMP.
+            // RtmpStream (y no GenericStream) porque solo él deja activar la
+            // verificación del servidor en RTMPS (ver más abajo).
+            val stream = RtmpStream(applicationContext, this, NoVideoSource(), audioWrapper)
+            rtmpStream = stream
+            // RTMPS: comprobar que el certificado sea DEL servidor al que nos
+            // conectamos (no solo que sea válido). Sin esto, en una red wifi hostil
+            // alguien con un certificado de otro dominio podría hacerse pasar por
+            // YouTube y quedarse con la clave. RootEncoder lo trae apagado.
+            stream.getStreamClient().setTlsHostVerification(true)
             // Tiempos según el reloj real (es el valor por defecto; lo fijamos por si
             // cambia): así, tras una pausa, audio y vídeo siguen sincronizados.
             stream.setTimestampMode(TimestampMode.CLOCK, TimestampMode.CLOCK)
@@ -296,7 +303,7 @@ class CaptureService : Service(), ConnectChecker {
      * Debe llamarse en el hilo principal.
      */
     private fun onStreamLost(reason: String) {
-        val stream = genericStream ?: return
+        val stream = rtmpStream ?: return
         if (stopping || _streamState.value == StreamState.FAILED) return
 
         _errorMessage.value = SecretRedactor.redact(reason)
@@ -339,7 +346,7 @@ class CaptureService : Service(), ConnectChecker {
         facecam?.release() // cerrar la cámara antes de liberar el stream
         facecam = null
         try {
-            genericStream?.let {
+            rtmpStream?.let {
                 if (it.isStreaming) it.stopStream()
                 if (it.isRecording) it.stopRecord()
                 it.release()
@@ -347,7 +354,7 @@ class CaptureService : Service(), ConnectChecker {
         } catch (e: Exception) {
             SafeLog.w(TAG, "Error al detener la captura", e)
         }
-        genericStream = null
+        rtmpStream = null
         audioSource = null
         screenSource = null
         pausableAudio = null
@@ -384,7 +391,7 @@ class CaptureService : Service(), ConnectChecker {
 
     /** Cambia el bitrate del codificador sin detenerlo (afecta a MP4 y transmisión). */
     private fun applyBitrate(bps: Int) {
-        val stream = genericStream ?: return
+        val stream = rtmpStream ?: return
         if (bps <= 0) return
         try {
             stream.setVideoBitrateOnFly(bps)
@@ -474,7 +481,7 @@ class CaptureService : Service(), ConnectChecker {
 
     private fun toggleMute() {
         // Sin micrófono en esta sesión (o sin sesión) no hay nada que silenciar.
-        if (genericStream == null || !_micActive.value) return
+        if (rtmpStream == null || !_micActive.value) return
         val muted = !_isMuted.value
         AudioSources.setMuted(audioSource, muted)
         _isMuted.value = muted
@@ -487,7 +494,7 @@ class CaptureService : Service(), ConnectChecker {
      * codificadores no trabajan.
      */
     private fun togglePause() {
-        val stream = genericStream ?: return
+        val stream = rtmpStream ?: return
         if (!stream.isRecording || stream.isStreaming) return
         try {
             if (_isPaused.value) {
@@ -541,7 +548,7 @@ class CaptureService : Service(), ConnectChecker {
      * si los aplicáramos, la pantalla se quedaría en "Conectando…" para siempre
      * aunque ya no haya transmisión.
      */
-    private fun isStale(): Boolean = stopping || genericStream == null
+    private fun isStale(): Boolean = stopping || rtmpStream == null
 
     override fun onConnectionStarted(url: String) {
         // No usamos "url": lleva la clave dentro.
@@ -570,7 +577,7 @@ class CaptureService : Service(), ConnectChecker {
 
     override fun onConnectionFailed(reason: String) {
         mainHandler.post {
-            val client = genericStream?.getStreamClient()
+            val client = rtmpStream?.getStreamClient()
             // Reintentamos unas veces antes de dar la transmisión por caída.
             if (!stopping && client != null && client.reTry(RETRY_DELAY_MS, reason)) {
                 _streamState.value = StreamState.CONNECTING
@@ -584,7 +591,7 @@ class CaptureService : Service(), ConnectChecker {
         _bitrateKbps.value = (bitrate / 1000).toInt()
         // Aprovechamos este aviso (cada ~1 s) para leer los cuadros perdidos reales.
         try {
-            genericStream?.getStreamClient()?.let { client ->
+            rtmpStream?.getStreamClient()?.let { client ->
                 _droppedFrames.value =
                     (client.getDroppedVideoFrames() + client.getDroppedAudioFrames()).toInt()
             }
@@ -603,7 +610,7 @@ class CaptureService : Service(), ConnectChecker {
         mainHandler.post {
             val state = _streamState.value
             if (!stopping && (state == StreamState.LIVE || state == StreamState.CONNECTING) &&
-                genericStream?.isStreaming == true
+                rtmpStream?.isStreaming == true
             ) {
                 onStreamLost(getString(R.string.stream_disconnected))
             }
@@ -683,7 +690,7 @@ class CaptureService : Service(), ConnectChecker {
 
     override fun onDestroy() {
         super.onDestroy()
-        if (genericStream != null) stopAll(keepFailedState = false)
+        if (rtmpStream != null) stopAll(keepFailedState = false)
     }
 
     companion object {
