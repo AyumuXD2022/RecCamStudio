@@ -9,6 +9,7 @@
     <string name="no_player">No hay app para reproducir el vídeo.</string>
     <string name="stop_recording">Detener</string>
     <string name="recording">Grabando</string>
+    <string name="paused">En pausa</string>
     <string name="quality_summary">720p · 30 FPS · micrófono</string>
 
     <!-- Permisos -->
@@ -41,6 +42,7 @@
     <string name="notif_channel_name">Grabación de pantalla</string>
     <string name="notif_title">CamRecStudio</string>
     <string name="notif_recording">Grabando la pantalla…</string>
+    <string name="notif_paused">Grabación en pausa</string>
 
     <!-- Avisos de guardado -->
     <string name="saved_toast">Vídeo guardado en Movies/CamRecStudio</string>

@@ -518,6 +518,10 @@ class CaptureService : Service(), ConnectChecker {
                 if (_isPaused.value) it.paused() else it.resumed()
             }
             bubble?.update(_isMuted.value, _isPaused.value)
+            // Pausar solo existe al grabar sin transmitir: al reanudar vuelve "Grabando".
+            updateNotification(
+                getString(if (_isPaused.value) R.string.notif_paused else R.string.notif_recording)
+            )
         } catch (e: Exception) {
             SafeLog.w(TAG, "No se pudo pausar/reanudar", e)
         }

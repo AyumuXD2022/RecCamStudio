@@ -9,6 +9,7 @@
     <string name="no_player">No app available to play the video.</string>
     <string name="stop_recording">Stop</string>
     <string name="recording">Recording</string>
+    <string name="paused">Paused</string>
     <string name="quality_summary">720p · 30 FPS · microphone</string>
 
     <!-- Permissions -->
@@ -41,6 +42,7 @@
     <string name="notif_channel_name">Screen recording</string>
     <string name="notif_title">CamRecStudio</string>
     <string name="notif_recording">Recording the screen…</string>
+    <string name="notif_paused">Recording paused</string>
 
     <!-- Save notices -->
     <string name="saved_toast">Video saved to Movies/CamRecStudio</string>

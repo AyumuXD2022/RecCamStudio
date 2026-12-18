@@ -828,9 +828,14 @@ private fun RecordingTimer() {
     // El tiempo sale del reloj del servicio: no se reinicia al salir y volver a la app.
     val clock by CaptureService.recordingClock.collectAsState()
     val text = rememberElapsedText(clock)
+    val paused by CaptureService.isPaused.collectAsState()
     Text(
-        text = "● ${stringResource(R.string.recording)}  $text",
-        color = RecordRed,
+        text = if (paused) {
+            "❚❚ ${stringResource(R.string.paused)}  $text"
+        } else {
+            "● ${stringResource(R.string.recording)}  $text"
+        },
+        color = if (paused) TextSecondary else RecordRed,
         fontSize = 18.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.padding(top = 32.dp)
