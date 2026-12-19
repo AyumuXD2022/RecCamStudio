@@ -16,6 +16,18 @@ class SecretRedactorTest {
     }
 
     @Test
+    fun quitaUsuarioYContrasenaDeLaUrl() {
+        assertEquals(
+            "fallo rtmp://mi-servidor.com:1935/[oculto]",
+            SecretRedactor.redact("fallo rtmp://yo:secreto@mi-servidor.com:1935/live/clave")
+        )
+        assertEquals(
+            "fallo rtmps://mi-servidor.com/[oculto]",
+            SecretRedactor.redact("fallo rtmps://solo-usuario@mi-servidor.com")
+        )
+    }
+
+    @Test
     fun ocultaUnaClaveRegistrada() {
         SecretRedactor.register("clave-de-prueba-9876")
         val out = SecretRedactor.redact("publish clave-de-prueba-9876 rechazado")

@@ -14,6 +14,7 @@ import java.util.concurrent.CopyOnWriteArraySet
  *     protocolo y el servidor, y oculta la ruta (donde va la clave):
  *     "rtmps://a.rtmps.youtube.com:443/live2/abcd-1234" ->
  *     "rtmps://a.rtmps.youtube.com:443/[oculto]".
+ *     Si la URL trae "usuario:contraseña@" antes del servidor, también se quita.
  *
  * Las claves registradas viven solo en memoria (nunca se escriben a disco).
  */
@@ -24,9 +25,10 @@ object SecretRedactor {
 
     private val knownSecrets = CopyOnWriteArraySet<String>()
 
-    // protocolo :// servidor (sin "/" ni espacios) y luego la ruta, que se oculta.
+    // protocolo :// [usuario:contraseña@, que se quita] servidor (sin "/" ni
+    // espacios) y luego la ruta, que se oculta.
     private val STREAM_URL =
-        Regex("""(?i)\b(rtmps?|rtsps?|srt)://([^/\s?#"']+)[^\s"']*""")
+        Regex("""(?i)\b(rtmps?|rtsps?|srt)://(?:[^@/\s"']*@)?([^/\s?#"'@]+)[^\s"']*""")
 
     /** Recuerda (solo en memoria) una clave para ocultarla en logs y errores. */
     fun register(secret: String?) {

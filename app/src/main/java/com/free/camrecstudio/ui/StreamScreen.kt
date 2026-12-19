@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -328,14 +329,24 @@ fun StreamScreen(
  * Activa FLAG_SECURE mientras esta parte de la interfaz esté en pantalla:
  * Android no deja hacer capturas, grabar la pantalla (¡ni nuestra propia
  * grabación!) ni mostrar la vista previa en "apps recientes".
+ *
+ * También ignora los toques si otra app tapa la pantalla con una ventana
+ * encima (tapjacking): así no pueden engañar al usuario para que pulse
+ * "Iniciar transmisión" o "Pegar" sin verlo.
  */
 @Composable
 fun SecureWindow() {
     val context = LocalContext.current
-    DisposableEffect(context) {
+    val view = LocalView.current
+    DisposableEffect(context, view) {
         val window = context.findActivity()?.window
         window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+        val filteredBefore = view.filterTouchesWhenObscured
+        view.filterTouchesWhenObscured = true
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            view.filterTouchesWhenObscured = filteredBefore
+        }
     }
 }
 
