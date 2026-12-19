@@ -20,8 +20,8 @@ enum class Platform(
 ) {
     YOUTUBE(R.string.platform_youtube, "rtmps://a.rtmps.youtube.com:443/live2"),
 
-    // Twitch no publica una URL RTMPS oficial: se queda en RTMP.
-    TWITCH(R.string.platform_twitch, "rtmp://live.twitch.tv/app"),
+    // Servidor global de Twitch con RTMPS (url_template_secure en https://ingest.twitch.tv/ingests).
+    TWITCH(R.string.platform_twitch, "rtmps://ingest.global-contribute.live-video.net:443/app"),
     FACEBOOK(R.string.platform_facebook, "rtmps://live-api-s.facebook.com:443/rtmp/"),
 
     // El servidor de Kick puede variar por cuenta: se prellena y se deja editar.

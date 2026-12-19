@@ -45,7 +45,7 @@
 | Plataforma | Servidor |
 |---|---|
 | YouTube | `rtmps://a.rtmps.youtube.com:443/live2` |
-| Twitch | `rtmp://live.twitch.tv/app` |
+| Twitch | `rtmps://ingest.global-contribute.live-video.net:443/app` |
 | Facebook | `rtmps://live-api-s.facebook.com:443/rtmp/` |
 | Kick | `rtmps://fa723fc1b171.global-contribute.live-video.net:443/app` (editable) |
 | Personalizado | Cualquier URL RTMP/RTMPS |
@@ -121,7 +121,7 @@ Este proyecto se distribuye bajo la licencia **GNU GPL v3.0**. Consulta el archi
 | Platform | Server |
 |---|---|
 | YouTube | `rtmps://a.rtmps.youtube.com:443/live2` |
-| Twitch | `rtmp://live.twitch.tv/app` |
+| Twitch | `rtmps://ingest.global-contribute.live-video.net:443/app` |
 | Facebook | `rtmps://live-api-s.facebook.com:443/rtmp/` |
 | Kick | `rtmps://fa723fc1b171.global-contribute.live-video.net:443/app` (editable) |
 | Custom | Any RTMP/RTMPS URL |

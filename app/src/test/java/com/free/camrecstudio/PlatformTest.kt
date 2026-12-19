@@ -21,4 +21,12 @@ class PlatformTest {
         assertTrue(Platform.isUnencrypted(" RTMP://x/app"))
         assertFalse(Platform.isUnencrypted("rtmps://a.rtmps.youtube.com:443/live2"))
     }
+
+    @Test
+    fun todosLosServidoresPorDefectoVanCifrados() {
+        // Ninguna plataforma debe enviar la clave sin cifrar por defecto.
+        Platform.entries.filter { it.defaultServer.isNotEmpty() }.forEach {
+            assertTrue("${it.name} usa ${it.defaultServer}", it.defaultServer.startsWith("rtmps://"))
+        }
+    }
 }
