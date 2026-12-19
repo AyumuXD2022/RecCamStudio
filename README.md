@@ -70,6 +70,12 @@ cd RecCamStudio
 
 El APK queda en `app/build/outputs/apk/debug/`. Requiere Android 7.0 (API 24) o superior.
 
+Las dependencias se verifican con su huella SHA-256 (`gradle/verification-metadata.xml`). Si cambias una versión, regenera ese archivo:
+
+```bash
+./gradlew --refresh-dependencies --write-verification-metadata sha256 assembleDebug assembleRelease testDebugUnitTest assembleDebugAndroidTest lintDebug
+```
+
 ### Tecnología
 
 Kotlin · Jetpack Compose · `MediaProjection` · `MediaCodec` · [RootEncoder](https://github.com/pedroSG94/RootEncoder) (Apache-2.0) · `AudioPlaybackCaptureConfiguration`.
@@ -145,6 +151,12 @@ cd RecCamStudio
 ```
 
 The APK ends up in `app/build/outputs/apk/debug/`. Requires Android 7.0 (API 24) or newer.
+
+Dependencies are checked against their SHA-256 hashes (`gradle/verification-metadata.xml`). If you change a version, regenerate that file:
+
+```bash
+./gradlew --refresh-dependencies --write-verification-metadata sha256 assembleDebug assembleRelease testDebugUnitTest assembleDebugAndroidTest lintDebug
+```
 
 ### Tech stack
 

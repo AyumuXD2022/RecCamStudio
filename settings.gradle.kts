@@ -20,7 +20,12 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         // Repositorio de RootEncoder (librería de streaming RTMP, código abierto).
-        maven { url = uri("https://jitpack.io") }
+        // exclusiveContent: JitPack SOLO sirve RootEncoder, y RootEncoder SOLO se
+        // descarga de JitPack. Así nadie puede colar otra librería por ahí.
+        exclusiveContent {
+            forRepository { maven { url = uri("https://jitpack.io") } }
+            filter { includeGroup("com.github.pedroSG94.RootEncoder") }
+        }
     }
 }
 
