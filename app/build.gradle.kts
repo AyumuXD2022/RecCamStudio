@@ -57,4 +57,16 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+
+    // Seguridad: RootEncoder 2.8.2 trae Bouncy Castle 1.84, con fallos conocidos
+    // (CVE-2026-8763, CVE-2026-13506). Esto solo sube su versión a la corregida
+    // (ver libs.versions.toml); no añade dependencias nuevas. Quitar cuando
+    // RootEncoder traiga una versión corregida por su cuenta.
+    constraints {
+        val reason = "CVE-2026-8763 y CVE-2026-13506 (corregidos desde Bouncy Castle 1.85)"
+        implementation(libs.bouncycastle.bcprov) { because(reason) }
+        implementation(libs.bouncycastle.bcpkix) { because(reason) }
+        implementation(libs.bouncycastle.bctls) { because(reason) }
+        implementation(libs.bouncycastle.bcutil) { because(reason) }
+    }
 }
