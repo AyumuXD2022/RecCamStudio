@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import com.free.camrecstudio.R
+import com.free.camrecstudio.streaming.DestinationStatus
 import com.free.camrecstudio.streaming.StreamState
 import com.free.camrecstudio.ui.theme.Background
 import com.free.camrecstudio.ui.theme.Border
@@ -53,6 +54,7 @@ fun LiveScreen(
     reducedBitrateKbps: Int?,
     deviceHealth: com.free.camrecstudio.capture.DeviceHealth?,
     liveClock: com.free.camrecstudio.capture.ElapsedClock?,
+    destinations: List<DestinationStatus>,
     onMute: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier
@@ -113,6 +115,15 @@ fun LiveScreen(
                 color = TextSecondary,
                 fontSize = 18.sp
             )
+        }
+
+        // Con varias plataformas: cómo va cada una (una puede caerse y la otra seguir).
+        if (destinations.size > 1) {
+            Spacer(Modifier.height(20.dp))
+            destinations.forEach { d ->
+                DestinationRow(d)
+                Spacer(Modifier.height(8.dp))
+            }
         }
 
         // Bitrate adaptativo: la red va lenta y bajamos la calidad.
@@ -195,6 +206,51 @@ fun LiveScreen(
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold
             )
+        }
+    }
+}
+
+/** Una plataforma: punto de color, nombre, estado y (si se cayó) el motivo. */
+@Composable
+private fun DestinationRow(d: DestinationStatus) {
+    val (dotColor, label) = when (d.state) {
+        StreamState.LIVE -> RecordRed to stringResource(R.string.live)
+        StreamState.FAILED -> TextSecondary to stringResource(R.string.stream_lost_title)
+        else -> SelectionBlue to stringResource(R.string.connecting)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Surface)
+            .border(1.dp, Border, RoundedCornerShape(12.dp))
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                stringResource(d.platform.labelRes),
+                color = TextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                if (d.state == StreamState.LIVE) "$label · ${d.kbps} kbps" else label,
+                color = if (d.state == StreamState.LIVE) RecordRed else TextSecondary,
+                fontSize = 13.sp
+            )
+        }
+        // El motivo ya viene sin claves (SecretRedactor en el servicio).
+        if (d.state == StreamState.FAILED && d.error != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(d.error, color = TextSecondary, fontSize = 12.sp)
         }
     }
 }

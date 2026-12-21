@@ -52,6 +52,12 @@
     <string name="go_live">Go live</string>
     <string name="stream_title">Stream</string>
     <string name="platform">Platform</string>
+    <string name="platforms_label">Platforms (up to %1$d at once)</string>
+    <string name="max_platforms_reached">You can stream to up to %1$d platforms at once. Remove one to choose another.</string>
+    <string name="two_platforms_hint">With 2 platforms you upload twice the data: use a stable connection (Wi-Fi is best).</string>
+    <string name="need_platform">Choose at least one platform.</string>
+    <string name="need_server_for">Type the %1$s server URL.</string>
+    <string name="need_key_for">Type or paste your %1$s stream key.</string>
     <string name="platform_youtube">YouTube</string>
     <string name="platform_twitch">Twitch</string>
     <string name="platform_facebook">Facebook</string>

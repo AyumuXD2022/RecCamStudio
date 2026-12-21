@@ -29,6 +29,7 @@
 - Grabación de pantalla a **MP4** (H.264 + AAC por hardware), guardada en `Movies/CamRecStudio`.
 - Transmisión en vivo **RTMP/RTMPS** con tu clave de transmisión.
 - **Grabar y transmitir a la vez** con una sola codificación: si la transmisión se cae, la grabación sigue.
+- **Transmitir a 2 plataformas a la vez** (por ejemplo, YouTube y Twitch) con la misma codificación: el teléfono no trabaja el doble, pero sí sube el doble de datos. Cada plataforma es independiente: si una se cae, la otra sigue.
 - **Micrófono**, **audio interno** (Android 10+) o la mezcla de ambos.
 - **Burbuja flotante** para pausar, silenciar el micrófono o detener.
 - **Cámara frontal** encima de la pantalla (facecam).
@@ -111,6 +112,7 @@ Este proyecto se distribuye bajo la licencia **GNU GPL v3.0**. Consulta el archi
 - Screen recording to **MP4** (hardware H.264 + AAC), saved to `Movies/CamRecStudio`.
 - **RTMP/RTMPS** live streaming with your stream key.
 - **Record and stream at the same time** with a single encode: if the stream drops, the recording keeps going.
+- **Stream to 2 platforms at once** (for example, YouTube and Twitch) from the same encode: the phone doesn't work twice as hard, but it does upload twice the data. Each platform is independent: if one drops, the other keeps going.
 - **Microphone**, **internal audio** (Android 10+) or both mixed.
 - **Floating bubble** to pause, mute the mic or stop.
 - **Front camera** overlay (facecam).

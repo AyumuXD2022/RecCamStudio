@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.free.camrecstudio.R
 import com.free.camrecstudio.security.SecretRedactor
+import com.free.camrecstudio.streaming.Destinations
 import com.free.camrecstudio.streaming.Platform
 import com.free.camrecstudio.streaming.StreamKeyStore
 import com.free.camrecstudio.streaming.StreamPrefs
@@ -71,16 +72,24 @@ import com.free.camrecstudio.ui.theme.TextPrimary
 import com.free.camrecstudio.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
 
-/** Lo que el usuario eligió al pulsar "Iniciar transmisión". */
-data class StreamRequest(
+/** Una plataforma elegida al pulsar "Iniciar transmisión", con su servidor y su clave. */
+data class StreamDestinationInput(
     val platform: Platform,
     val server: String,
-    val key: String,
+    val key: String
+) {
+    // Evita que la clave aparezca si alguien imprime este objeto.
+    override fun toString() = "StreamDestinationInput(platform=$platform)"
+}
+
+/** Lo que el usuario eligió al pulsar "Iniciar transmisión" (1 o 2 destinos). */
+data class StreamRequest(
+    val destinations: List<StreamDestinationInput>,
     val rememberKey: Boolean,
     val alsoRecord: Boolean
 ) {
-    // Evita que la clave aparezca si alguien imprime este objeto.
-    override fun toString() = "StreamRequest(platform=$platform, alsoRecord=$alsoRecord)"
+    override fun toString() =
+        "StreamRequest(platforms=${destinations.map { it.platform }}, alsoRecord=$alsoRecord)"
 }
 
 @Composable
@@ -102,37 +111,35 @@ fun StreamScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // rememberSaveable: al girar el teléfono se conserva la plataforma elegida.
-    // La clave NO se guarda así (iría al estado guardado de Android).
-    var platform by rememberSaveable { mutableStateOf(prefs.platform) }
+    // Plataformas elegidas (1 o 2, en el orden en que se marcaron).
+    // rememberSaveable: al girar el teléfono se conservan. Las claves NO se
+    // guardan así (irían al estado guardado de Android).
+    var selectedNames by rememberSaveable { mutableStateOf(prefs.platforms.map { it.name }) }
+    val selected = selectedNames.mapNotNull { runCatching { Platform.valueOf(it) }.getOrNull() }
     // Valores por plataforma, solo en memoria mientras la pantalla está abierta.
     val servers = remember { mutableStateMapOf<Platform, String>() }
     val keys = remember { mutableStateMapOf<Platform, String>() }
-    var showKey by remember { mutableStateOf(false) }
+    val shownKeys = remember { mutableStateMapOf<Platform, Boolean>() }
     var rememberKey by remember { mutableStateOf(prefs.rememberKey) }
     var alsoRecord by remember { mutableStateOf(prefs.alsoRecord) }
     var error by remember { mutableStateOf<String?>(null) }
+    // Se intentó marcar una plataforma de más: mostramos el aviso.
+    var limitReached by remember { mutableStateOf(false) }
     val saved by keyStore.savedPlatforms.collectAsState(initial = emptySet())
 
-    // Al cambiar de plataforma: ocultar la clave y cargar (descifrar) la guardada.
-    LaunchedEffect(platform) {
-        showKey = false
-        val p = platform
-        if (p !in servers) servers[p] = prefs.server(p)
-        if (p !in keys) {
-            // Descifrar tarda un momento. Si mientras tanto el usuario pegó o
-            // escribió una clave (o pulsó "Borrar clave"), respetamos lo suyo y
-            // no la reemplazamos con la guardada.
-            val loaded = keyStore.load(p).orEmpty()
-            if (p !in keys) keys[p] = loaded
+    // Al elegir una plataforma: cargar su servidor y (descifrar) su clave guardada.
+    LaunchedEffect(selectedNames) {
+        for (p in selected) {
+            if (p !in servers) servers[p] = prefs.server(p)
+            if (p !in keys) {
+                // Descifrar tarda un momento. Si mientras tanto el usuario pegó o
+                // escribió una clave (o pulsó "Borrar clave"), respetamos lo suyo y
+                // no la reemplazamos con la guardada.
+                val loaded = keyStore.load(p).orEmpty()
+                if (p !in keys) keys[p] = loaded
+            }
         }
     }
-
-    val server = servers[platform] ?: prefs.server(platform)
-    val key = keys[platform].orEmpty()
-
-    val serverMissingMsg = stringResource(R.string.need_server)
-    val keyMissingMsg = stringResource(R.string.need_key)
 
     Column(
         modifier = modifier
@@ -154,8 +161,12 @@ fun StreamScreen(
             modifier = Modifier.padding(start = 4.dp, bottom = 20.dp)
         )
 
-        // Selector de plataforma.
-        Text(stringResource(R.string.platform), color = TextSecondary, fontSize = 14.sp)
+        // Selector de plataformas: se marcan y desmarcan (hasta 2).
+        Text(
+            stringResource(R.string.platforms_label, Destinations.MAX_DESTINATIONS),
+            color = TextSecondary,
+            fontSize = 14.sp
+        )
         Spacer(Modifier.height(8.dp))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -164,99 +175,59 @@ fun StreamScreen(
             Platform.entries.forEach { p ->
                 PlatformChip(
                     label = stringResource(p.labelRes),
-                    selected = p == platform,
-                    onClick = { platform = p; error = null }
+                    selected = p in selected,
+                    onClick = {
+                        error = null
+                        when (val r = Destinations.toggle(selected, p)) {
+                            is Destinations.Toggle.Changed -> {
+                                limitReached = false
+                                // Al quitar una plataforma, su clave vuelve a ocultarse.
+                                if (p !in r.selected) shownKeys.remove(p)
+                                selectedNames = r.selected.map { it.name }
+                            }
+                            Destinations.Toggle.LimitReached -> limitReached = true
+                        }
+                    }
                 )
             }
         }
-
-        Spacer(Modifier.height(20.dp))
-
-        // URL del servidor (editable en Kick y Personalizado).
-        Text(stringResource(R.string.server_url), color = TextSecondary, fontSize = 14.sp)
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = server,
-            onValueChange = { servers[platform] = it; error = null },
-            readOnly = !platform.serverEditable,
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Uri,
-                autoCorrectEnabled = false
-            ),
-            colors = fieldColors(),
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (platform == Platform.KICK) {
-            Hint(stringResource(R.string.kick_server_hint), TextSecondary)
-        }
-        if (server.isNotBlank() && Platform.isUnencrypted(server)) {
-            Hint(stringResource(R.string.unencrypted_warning), RecordRed)
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        // Clave de transmisión: enmascarada salvo los últimos 4 caracteres.
-        Text(stringResource(R.string.stream_key), color = TextSecondary, fontSize = 14.sp)
-        Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = key,
-                onValueChange = { keys[platform] = it.trim(); error = null },
-                singleLine = true,
-                visualTransformation =
-                    if (showKey) VisualTransformation.None else LastFourVisible,
-                // Tipo contraseña: el teclado no aprende ni sugiere la clave.
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Password,
-                    autoCorrectEnabled = false,
-                    imeAction = ImeAction.Done
-                ),
-                trailingIcon = {
-                    TextButton(onClick = { showKey = !showKey }) {
-                        Text(
-                            stringResource(if (showKey) R.string.hide_key else R.string.show_key),
-                            color = SelectionBlue,
-                            fontSize = 13.sp
-                        )
-                    }
-                },
-                colors = fieldColors(),
-                modifier = Modifier.weight(1f)
+        if (limitReached) {
+            Hint(
+                stringResource(R.string.max_platforms_reached, Destinations.MAX_DESTINATIONS),
+                SelectionBlue
             )
-            Spacer(Modifier.width(8.dp))
-            Button(
-                onClick = {
+        } else if (selected.size > 1) {
+            Hint(stringResource(R.string.two_platforms_hint), TextSecondary)
+        }
+
+        // Una tarjeta por plataforma elegida: servidor, clave, Pegar y Borrar.
+        selected.forEach { p ->
+            Spacer(Modifier.height(16.dp))
+            DestinationCard(
+                platform = p,
+                server = servers[p] ?: prefs.server(p),
+                onServerChange = { servers[p] = it; error = null },
+                key = keys[p].orEmpty(),
+                onKeyChange = { keys[p] = it.trim(); error = null },
+                showKey = shownKeys[p] == true,
+                onToggleShow = { shownKeys[p] = shownKeys[p] != true },
+                onPaste = {
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     val pasted = cm.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
                     if (!pasted.isNullOrBlank()) {
-                        keys[platform] = pasted.trim()
+                        keys[p] = pasted.trim()
                         error = null
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = Surface),
-            ) {
-                Text(stringResource(R.string.paste), color = TextPrimary)
-            }
-        }
-
-        // Borrar la clave de ESTA plataforma (del teléfono y del campo).
-        if (platform in saved || key.isNotEmpty()) {
-            TextButton(
-                onClick = {
-                    val p = platform
+                // Borrar la clave de ESTA plataforma (del teléfono y del campo).
+                canClear = p in saved || keys[p].orEmpty().isNotEmpty(),
+                onClear = {
                     SecretRedactor.unregister(keys[p])
                     keys[p] = ""
-                    showKey = false
+                    shownKeys.remove(p)
                     scope.launch { keyStore.clear(p) }
                 }
-            ) {
-                Text(
-                    stringResource(R.string.clear_key, stringResource(platform.labelRes)),
-                    color = RecordRed,
-                    fontSize = 14.sp
-                )
-            }
+            )
         }
 
         Spacer(Modifier.height(8.dp))
@@ -297,13 +268,32 @@ fun StreamScreen(
 
         Spacer(Modifier.height(24.dp))
 
+        // Textos de error ya listos (en Compose se leen con stringResource, no al pulsar).
+        val platformNames = Platform.entries.associateWith { stringResource(it.labelRes) }
+        val needPlatformMsg = stringResource(R.string.need_platform)
+        val needServerFmt = stringResource(R.string.need_server_for)
+        val needKeyFmt = stringResource(R.string.need_key_for)
+
         Button(
             onClick = {
+                val noServer = selected.firstOrNull { (servers[it] ?: prefs.server(it)).isBlank() }
+                val noKey = selected.firstOrNull { keys[it].isNullOrBlank() }
                 when {
-                    server.isBlank() -> error = serverMissingMsg
-                    key.isBlank() -> error = keyMissingMsg
+                    selected.isEmpty() -> error = needPlatformMsg
+                    noServer != null -> error = needServerFmt.format(platformNames[noServer])
+                    noKey != null -> error = needKeyFmt.format(platformNames[noKey])
                     else -> onStart(
-                        StreamRequest(platform, server.trim(), key, rememberKey, alsoRecord)
+                        StreamRequest(
+                            destinations = selected.map { p ->
+                                StreamDestinationInput(
+                                    platform = p,
+                                    server = (servers[p] ?: prefs.server(p)).trim(),
+                                    key = keys[p].orEmpty()
+                                )
+                            },
+                            rememberKey = rememberKey,
+                            alsoRecord = alsoRecord
+                        )
                     )
                 }
             },
@@ -321,6 +311,107 @@ fun StreamScreen(
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold
             )
+        }
+    }
+}
+
+/** Servidor y clave de UNA plataforma elegida. */
+@Composable
+private fun DestinationCard(
+    platform: Platform,
+    server: String,
+    onServerChange: (String) -> Unit,
+    key: String,
+    onKeyChange: (String) -> Unit,
+    showKey: Boolean,
+    onToggleShow: () -> Unit,
+    onPaste: () -> Unit,
+    canClear: Boolean,
+    onClear: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, Border, RoundedCornerShape(14.dp))
+            .padding(14.dp)
+    ) {
+        Text(
+            stringResource(platform.labelRes),
+            color = TextPrimary,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(12.dp))
+
+        // URL del servidor (editable en Kick y Personalizado).
+        Text(stringResource(R.string.server_url), color = TextSecondary, fontSize = 14.sp)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = server,
+            onValueChange = onServerChange,
+            readOnly = !platform.serverEditable,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Uri,
+                autoCorrectEnabled = false
+            ),
+            colors = fieldColors(),
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (platform == Platform.KICK) {
+            Hint(stringResource(R.string.kick_server_hint), TextSecondary)
+        }
+        if (server.isNotBlank() && Platform.isUnencrypted(server)) {
+            Hint(stringResource(R.string.unencrypted_warning), RecordRed)
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        // Clave de transmisión: enmascarada salvo los últimos 4 caracteres.
+        Text(stringResource(R.string.stream_key), color = TextSecondary, fontSize = 14.sp)
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = key,
+                onValueChange = onKeyChange,
+                singleLine = true,
+                visualTransformation =
+                    if (showKey) VisualTransformation.None else LastFourVisible,
+                // Tipo contraseña: el teclado no aprende ni sugiere la clave.
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Done
+                ),
+                trailingIcon = {
+                    TextButton(onClick = onToggleShow) {
+                        Text(
+                            stringResource(if (showKey) R.string.hide_key else R.string.show_key),
+                            color = SelectionBlue,
+                            fontSize = 13.sp
+                        )
+                    }
+                },
+                colors = fieldColors(),
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = onPaste,
+                colors = ButtonDefaults.buttonColors(containerColor = Surface),
+            ) {
+                Text(stringResource(R.string.paste), color = TextPrimary)
+            }
+        }
+
+        if (canClear) {
+            TextButton(onClick = onClear) {
+                Text(
+                    stringResource(R.string.clear_key, stringResource(platform.labelRes)),
+                    color = RecordRed,
+                    fontSize = 14.sp
+                )
+            }
         }
     }
 }

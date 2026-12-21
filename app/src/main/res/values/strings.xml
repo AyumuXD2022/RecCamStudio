@@ -52,6 +52,12 @@
     <string name="go_live">Transmitir en vivo</string>
     <string name="stream_title">Transmitir</string>
     <string name="platform">Plataforma</string>
+    <string name="platforms_label">Plataformas (hasta %1$d a la vez)</string>
+    <string name="max_platforms_reached">Puedes transmitir a %1$d plataformas a la vez como máximo. Quita una para elegir otra.</string>
+    <string name="two_platforms_hint">Con 2 plataformas se sube el doble de datos: usa una conexión estable (mejor wifi).</string>
+    <string name="need_platform">Elige al menos una plataforma.</string>
+    <string name="need_server_for">Escribe la URL del servidor de %1$s.</string>
+    <string name="need_key_for">Escribe o pega tu clave de %1$s.</string>
     <string name="platform_youtube">YouTube</string>
     <string name="platform_twitch">Twitch</string>
     <string name="platform_facebook">Facebook</string>

@@ -20,6 +20,22 @@ class StreamPrefs(context: Context) {
         }.getOrDefault(Platform.YOUTUBE)
         set(value) = prefs.edit().putString(KEY_PLATFORM, value.name).apply()
 
+    /**
+     * Plataformas elegidas la última vez (1 o 2, en el orden en que se marcaron).
+     * Versiones anteriores solo guardaban una: entonces se usa [platform].
+     */
+    var platforms: List<Platform>
+        get() {
+            val saved = prefs.getString(KEY_PLATFORMS, null) ?: return listOf(platform)
+            return saved.split(',')
+                .mapNotNull { runCatching { Platform.valueOf(it) }.getOrNull() }
+                .distinct()
+                .take(Destinations.MAX_DESTINATIONS)
+        }
+        set(value) {
+            prefs.edit().putString(KEY_PLATFORMS, value.joinToString(",") { it.name }).apply()
+        }
+
     /** Servidor guardado para una plataforma editable (Kick o Personalizado). */
     fun server(platform: Platform): String {
         if (!platform.serverEditable) return platform.defaultServer
@@ -62,6 +78,7 @@ class StreamPrefs(context: Context) {
     companion object {
         const val FILE_NAME = "stream_prefs"
         private const val KEY_PLATFORM = "platform"
+        private const val KEY_PLATFORMS = "platforms"
         private const val KEY_CUSTOM_SERVER = "custom_server"
         private const val KEY_REMEMBER = "remember_key"
         private const val KEY_ALSO_RECORD = "also_record"

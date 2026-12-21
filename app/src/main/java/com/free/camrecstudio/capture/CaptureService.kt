@@ -25,14 +25,21 @@ import com.free.camrecstudio.recording.RecordingOutput
 import com.free.camrecstudio.security.SafeLog
 import com.free.camrecstudio.security.SecretRedactor
 import com.free.camrecstudio.streaming.ConnectionErrors
+import com.free.camrecstudio.streaming.DestinationStatus
+import com.free.camrecstudio.streaming.Destinations
+import com.free.camrecstudio.streaming.Platform
 import com.free.camrecstudio.streaming.StreamState
+import com.free.camrecstudio.streaming.StreamTarget
 import com.pedro.common.ConnectChecker
 import com.pedro.common.StreamingStatsReport
 import com.pedro.encoder.TimestampMode
 import com.pedro.encoder.input.sources.audio.AudioSource
 import com.pedro.encoder.input.sources.video.NoVideoSource
-import com.pedro.library.rtmp.RtmpStream
+import com.pedro.library.multiple.MultiStream
+import com.pedro.library.multiple.MultiType
 import com.pedro.library.util.QueueAwareBitrateAdapter
+import com.pedro.library.util.streamclient.RtmpStreamClient
+import com.pedro.library.util.streamclient.StreamBaseClient
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -40,17 +47,19 @@ import kotlinx.coroutines.flow.StateFlow
  * Servicio en primer plano que captura la pantalla y el audio UNA sola vez
  * (H.264 + AAC por hardware con RootEncoder) y reparte lo codificado a:
  *  - un MP4 en Movies/CamRecStudio (si se pidió grabar), y/o
- *  - una transmisión RTMP/RTMPS (si se pidió transmitir).
+ *  - hasta [Destinations.MAX_DESTINATIONS] transmisiones RTMP/RTMPS a la vez
+ *    (p. ej. YouTube y Twitch), cada una con su propia conexión ([MultiStream]).
  *
- * Si la transmisión se cae, solo se corta la red: RootEncoder mantiene los
- * codificadores encendidos mientras haya una grabación, así que el MP4 sigue
- * sin cortes.
+ * Cada destino es independiente: si uno se cae, los demás y la grabación
+ * siguen. RootEncoder mantiene los codificadores encendidos mientras quede
+ * un destino o una grabación, así que el MP4 sigue sin cortes.
  *
- * Bitrate adaptativo: mientras se transmite, [QueueAwareBitrateAdapter] mira la
- * cola de envío; si se acumulan datos (la red no da abasto) baja el bitrate del
- * codificador, y lo sube poco a poco cuando la red mejora. Como hay UNA sola
- * codificación, el MP4 también baja mientras tanto; si la transmisión se cae,
- * el bitrate vuelve al máximo para que la grabación siga a calidad completa.
+ * Bitrate adaptativo: cada destino tiene su [QueueAwareBitrateAdapter], que mira
+ * su cola de envío; si se acumulan datos (la red no da abasto) pide bajar el
+ * bitrate, y subirlo poco a poco cuando la red mejora. Como hay UNA sola
+ * codificación, se usa lo que pide el destino más lento (y el MP4 también baja
+ * mientras tanto); si se caen todos, el bitrate vuelve al máximo para que la
+ * grabación siga a calidad completa.
  *
  * Batería y calor: [DeviceHealthMonitor] vigila el teléfono durante la sesión.
  * Avisa en pantalla y con una notificación silenciosa (para que no salga en el
@@ -65,11 +74,13 @@ import kotlinx.coroutines.flow.StateFlow
  * Orden obligatorio en Android 14+: primero pasar a primer plano y luego
  * crear el MediaProjection.
  */
-class CaptureService : Service(), ConnectChecker {
+class CaptureService : Service() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private var rtmpStream: RtmpStream? = null
+    private var multiStream: MultiStream? = null
+    // Los destinos de esta sesión (vacío si solo se graba).
+    private var destinations: List<Destination> = emptyList()
     private var audioSource: AudioSource? = null
     // Envoltorios que permiten pausar sin cortar la grabación.
     private var screenSource: PausableScreenSource? = null
@@ -79,9 +90,9 @@ class CaptureService : Service(), ConnectChecker {
     private var output: RecordingOutput? = null
     private var stopping = false
 
-    // Bitrate adaptativo (solo existe mientras se transmite con la opción activada).
-    @Volatile private var bitrateAdapter: QueueAwareBitrateAdapter? = null
+    // Bitrate del ajuste y el que tiene ahora el codificador.
     private var maxBitrateBps = 0
+    private var currentBitrateBps = 0
     // Cuándo llegó el último dato de FPS (para saber si la pantalla está quieta).
     @Volatile private var lastFpsAtMs = 0L
 
@@ -92,7 +103,7 @@ class CaptureService : Service(), ConnectChecker {
      */
     private val fpsWatchdog = object : Runnable {
         override fun run() {
-            if (stopping || rtmpStream == null) return
+            if (stopping || multiStream == null) return
             if (SystemClock.elapsedRealtime() - lastFpsAtMs > FPS_STALE_MS) _realFps.value = 0
             mainHandler.postDelayed(this, 1_000L)
         }
@@ -107,7 +118,7 @@ class CaptureService : Service(), ConnectChecker {
     private val projectionStoppedCallback = object : MediaProjection.Callback() {
         override fun onStop() {
             mainHandler.post {
-                if (!stopping && rtmpStream != null) {
+                if (!stopping && multiStream != null) {
                     SafeLog.w(TAG, "El sistema detuvo la captura de pantalla")
                     stopAll(keepFailedState = false)
                 }
@@ -122,18 +133,18 @@ class CaptureService : Service(), ConnectChecker {
             ACTION_START -> {
                 val data = getProjectionData(intent)
                 val record = intent.getBooleanExtra(EXTRA_RECORD, false)
-                // La URL con clave solo vive en memoria: nunca se guarda ni se registra.
-                val endpoint = intent.getStringExtra(EXTRA_ENDPOINT)?.takeIf { it.isNotBlank() }
-                if (data != null && (record || endpoint != null) && rtmpStream == null) {
+                // Las URLs con clave solo viven en memoria: nunca se guardan ni se registran.
+                val targets = readTargets(intent)
+                if (data != null && (record || targets.isNotEmpty()) && multiStream == null) {
                     start(
                         resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0),
                         data = data,
                         width = intent.getIntExtra(EXTRA_WIDTH, 720),
                         height = intent.getIntExtra(EXTRA_HEIGHT, 1280),
                         record = record,
-                        endpoint = endpoint
+                        targets = targets
                     )
-                } else if (rtmpStream == null) {
+                } else if (multiStream == null) {
                     stopSelf()
                 }
             }
@@ -153,6 +164,22 @@ class CaptureService : Service(), ConnectChecker {
         }
     }
 
+    /**
+     * Destinos que mandó la pantalla: dos listas paralelas (plataforma y URL con
+     * clave). Nunca más de [Destinations.MAX_DESTINATIONS], ni repetidos.
+     */
+    private fun readTargets(intent: Intent): List<StreamTarget> {
+        val platforms = intent.getStringArrayListExtra(EXTRA_PLATFORMS).orEmpty()
+        val endpoints = intent.getStringArrayListExtra(EXTRA_ENDPOINTS).orEmpty()
+        return platforms.zip(endpoints)
+            .mapNotNull { (name, url) ->
+                val p = runCatching { Platform.valueOf(name) }.getOrNull()
+                if (p == null || url.isBlank()) null else StreamTarget(p, url)
+            }
+            .distinctBy { it.platform }
+            .take(Destinations.MAX_DESTINATIONS)
+    }
+
     // ---------------------------------------------------------------- inicio
 
     private fun start(
@@ -161,16 +188,18 @@ class CaptureService : Service(), ConnectChecker {
         width: Int,
         height: Int,
         record: Boolean,
-        endpoint: String?
+        targets: List<StreamTarget>
     ) {
         val settings = CaptureSettings(this)
         val useFacecam = settings.facecamEnabled && hasCameraPermission()
         val useAudio = AudioSources.wantsAudio(MediaPrefs(this))
-        val streaming = endpoint != null
+        val streaming = targets.isNotEmpty()
         stopping = false
 
         startForegroundWithNotification(useFacecam, useAudio, notificationText(record, streaming))
 
+        destinations = targets.mapIndexed { i, t -> Destination(i, t.platform) }
+        publishDestinations()
         _streamState.value = if (streaming) StreamState.CONNECTING else StreamState.IDLE
         _errorMessage.value = null
         _bitrateKbps.value = 0
@@ -200,16 +229,28 @@ class CaptureService : Service(), ConnectChecker {
             val audioWrapper = PausableAudioSource(audio.source)
             pausableAudio = audioWrapper
 
-            // Un único RtmpStream = una única codificación para MP4 y RTMP.
-            // RtmpStream (y no GenericStream) porque solo él deja activar la
-            // verificación del servidor en RTMPS (ver más abajo).
-            val stream = RtmpStream(applicationContext, this, NoVideoSource(), audioWrapper)
-            rtmpStream = stream
+            // Un único MultiStream = una única codificación para el MP4 y para
+            // cada destino RTMP (uno por plataforma, cada uno con su conexión).
+            // MultiStream (y no GenericStream) porque deja activar la verificación
+            // del servidor en RTMPS en cada destino (ver más abajo).
+            // Exige al menos un "oyente": si solo se graba, va uno que no hace nada.
+            val checkers: Array<ConnectChecker> =
+                if (destinations.isEmpty()) arrayOf(NoStreamChecker)
+                else destinations.toTypedArray()
+            val stream = MultiStream(
+                applicationContext, checkers, null, null, null, NoVideoSource(), audioWrapper
+            )
+            multiStream = stream
             // RTMPS: comprobar que el certificado sea DEL servidor al que nos
             // conectamos (no solo que sea válido). Sin esto, en una red wifi hostil
             // alguien con un certificado de otro dominio podría hacerse pasar por
             // YouTube y quedarse con la clave. RootEncoder lo trae apagado.
-            stream.getStreamClient().setTlsHostVerification(true)
+            // Conversión estricta (as): si fallara, mejor no transmitir que hacerlo
+            // sin verificar.
+            destinations.forEach { d ->
+                (stream.getStreamClient(MultiType.RTMP, d.index) as RtmpStreamClient)
+                    .setTlsHostVerification(true)
+            }
             // Tiempos según el reloj real (es el valor por defecto; lo fijamos por si
             // cambia): así, tras una pausa, audio y vídeo siguen sincronizados.
             stream.setTimestampMode(TimestampMode.CLOCK, TimestampMode.CLOCK)
@@ -258,15 +299,22 @@ class CaptureService : Service(), ConnectChecker {
             }
 
             maxBitrateBps = settings.videoBitrateBps
-            if (endpoint != null) {
+            currentBitrateBps = maxBitrateBps
+            // Cada destino se conecta por su cuenta. El primero enciende los
+            // codificadores; los demás solo abren su conexión.
+            targets.forEachIndexed { i, target ->
+                val d = destinations[i]
                 if (settings.adaptiveBitrate) {
-                    bitrateAdapter = QueueAwareBitrateAdapter(
+                    d.adapter = QueueAwareBitrateAdapter(
                         maxBitrateBps,
                         minAdaptiveBitrate(maxBitrateBps)
-                    ) { bps -> applyBitrate(bps) }
+                    ) { bps ->
+                        d.wantedBps = bps
+                        applyEncoderBitrate()
+                    }
                 }
-                stream.getStreamClient().setReTries(MAX_RETRIES)
-                stream.startStream(endpoint)
+                d.client()?.setReTries(MAX_RETRIES)
+                stream.startStream(MultiType.RTMP, d.index, target.endpoint)
             }
 
             _isMuted.value = false
@@ -299,34 +347,57 @@ class CaptureService : Service(), ConnectChecker {
     }
 
     /**
-     * La transmisión se cayó (o la clave fue rechazada). Si hay grabación,
-     * solo cortamos la red y el MP4 sigue; si no, se detiene todo.
+     * Un destino se cayó (o rechazó la clave): solo se corta ESE destino.
+     * Los demás siguen. Si era el último: con grabación, el MP4 sigue;
+     * sin grabación, se detiene todo.
      * Debe llamarse en el hilo principal.
      */
-    private fun onStreamLost(reason: String) {
-        val stream = rtmpStream ?: return
-        if (stopping || _streamState.value == StreamState.FAILED) return
+    private fun onDestinationLost(dest: Destination, reason: String) {
+        val stream = multiStream ?: return
+        if (stopping || dest.stopped) return
 
-        _errorMessage.value = SecretRedactor.redact(reason)
-        _streamState.value = StreamState.FAILED
+        dest.stopped = true
+        dest.state = StreamState.FAILED
+        dest.error = SecretRedactor.redact(reason)
+        dest.kbps = 0
+        dest.adapter = null
+        dest.wantedBps = 0
+        _errorMessage.value = dest.error
+        SafeLog.w(TAG, "Transmisión caída (${dest.platform.name}): $reason")
+        try {
+            // Si es el último destino y se graba, RootEncoder NO apaga los codificadores.
+            stream.stopStream(MultiType.RTMP, dest.index)
+        } catch (e: Exception) {
+            SafeLog.w(TAG, "Error al cortar la transmisión", e)
+        }
+
+        if (destinations.any { !it.stopped }) {
+            // Quedan otros destinos: ya no hay que esperar al que se cayó.
+            applyEncoderBitrate()
+            publishDestinations()
+            return
+        }
+
+        // Se cayeron todos.
         _liveClock.value = null
-        SafeLog.w(TAG, "Transmisión caída: $reason")
-
+        publishDestinations() // estado general: FAILED
         if (_isRecording.value) {
-            try {
-                // stopStream() NO apaga los codificadores mientras se graba.
-                if (stream.isStreaming) stream.stopStream()
-            } catch (e: Exception) {
-                SafeLog.w(TAG, "Error al cortar la transmisión", e)
-            }
-            _bitrateKbps.value = 0
             // Sin transmisión ya no hace falta ahorrar: la grabación vuelve a calidad completa.
-            bitrateAdapter = null
-            applyBitrate(maxBitrateBps)
+            applyEncoderBitrate()
             updateNotification(getString(R.string.notif_stream_lost_recording))
         } else {
             stopAll(keepFailedState = true)
         }
+    }
+
+    /** Publica cómo va cada destino y el resumen general, para la interfaz. */
+    private fun publishDestinations() {
+        val list = destinations.map { DestinationStatus(it.platform, it.state, it.kbps, it.error) }
+        _destinations.value = list
+        if (list.isNotEmpty()) _streamState.value = Destinations.overall(list.map { it.state })
+        // Bitrate total que sale del teléfono y cuadros perdidos sumando todos los destinos.
+        _bitrateKbps.value = destinations.filter { it.state == StreamState.LIVE }.sumOf { it.kbps }
+        _droppedFrames.value = destinations.sumOf { it.dropped }
     }
 
     /**
@@ -338,7 +409,6 @@ class CaptureService : Service(), ConnectChecker {
         if (stopping) return
         stopping = true
         mainHandler.removeCallbacks(fpsWatchdog)
-        bitrateAdapter = null
         healthMonitor?.stop()
         healthMonitor = null
 
@@ -346,16 +416,26 @@ class CaptureService : Service(), ConnectChecker {
         bubble = null
         facecam?.release() // cerrar la cámara antes de liberar el stream
         facecam = null
-        try {
-            rtmpStream?.let {
-                if (it.isStreaming) it.stopStream()
-                if (it.isRecording) it.stopRecord()
-                it.release()
+        multiStream?.let { stream ->
+            // Cada destino por separado: stopStream() sin número no desconecta a nadie.
+            destinations.filter { !it.stopped }.forEach { d ->
+                d.stopped = true
+                try {
+                    stream.stopStream(MultiType.RTMP, d.index)
+                } catch (e: Exception) {
+                    SafeLog.w(TAG, "Error al cortar ${d.platform.name}", e)
+                }
             }
-        } catch (e: Exception) {
-            SafeLog.w(TAG, "Error al detener la captura", e)
+            try {
+                if (stream.isRecording) stream.stopRecord()
+                stream.release()
+            } catch (e: Exception) {
+                SafeLog.w(TAG, "Error al detener la captura", e)
+            }
         }
-        rtmpStream = null
+        multiStream = null
+        destinations = emptyList()
+        _destinations.value = emptyList()
         audioSource = null
         screenSource = null
         pausableAudio = null
@@ -390,12 +470,24 @@ class CaptureService : Service(), ConnectChecker {
 
     // ------------------------------------------------------ bitrate adaptativo
 
+    /**
+     * Pone en el codificador lo que pide el destino EN VIVO más lento
+     * (o el máximo si ninguno pide menos). Hilo principal.
+     */
+    private fun applyEncoderBitrate() {
+        val wanted = destinations
+            .filter { it.state == StreamState.LIVE && it.adapter != null }
+            .map { it.wantedBps }
+        applyBitrate(Destinations.encoderBitrate(wanted, maxBitrateBps))
+    }
+
     /** Cambia el bitrate del codificador sin detenerlo (afecta a MP4 y transmisión). */
     private fun applyBitrate(bps: Int) {
-        val stream = rtmpStream ?: return
-        if (bps <= 0) return
+        val stream = multiStream ?: return
+        if (bps <= 0 || bps == currentBitrateBps) return
         try {
             stream.setVideoBitrateOnFly(bps)
+            currentBitrateBps = bps
         } catch (e: Exception) {
             SafeLog.w(TAG, "No se pudo cambiar el bitrate", e)
             return
@@ -482,7 +574,7 @@ class CaptureService : Service(), ConnectChecker {
 
     private fun toggleMute() {
         // Sin micrófono en esta sesión (o sin sesión) no hay nada que silenciar.
-        if (rtmpStream == null || !_micActive.value) return
+        if (multiStream == null || !_micActive.value) return
         val muted = !_isMuted.value
         AudioSources.setMuted(audioSource, muted)
         _isMuted.value = muted
@@ -495,7 +587,7 @@ class CaptureService : Service(), ConnectChecker {
      * codificadores no trabajan.
      */
     private fun togglePause() {
-        val stream = rtmpStream ?: return
+        val stream = multiStream ?: return
         if (!stream.isRecording || stream.isStreaming) return
         try {
             if (_isPaused.value) {
@@ -548,100 +640,136 @@ class CaptureService : Service(), ConnectChecker {
     // ------------------------------- eventos de RootEncoder (otros hilos)
 
     /**
-     * true si un aviso de RootEncoder ya no sirve: el servicio se detuvo (o se
-     * está deteniendo). Esos avisos llegan desde otro hilo y pueden llegar TARDE;
-     * si los aplicáramos, la pantalla se quedaría en "Conectando…" para siempre
-     * aunque ya no haya transmisión.
+     * Un destino de la transmisión (p. ej. YouTube) y el "oyente" de SU conexión.
+     * RootEncoder avisa desde otros hilos; todo se pasa al hilo principal y en
+     * orden, así un "conectando" atrasado nunca pisa un "en vivo".
      */
-    private fun isStale(): Boolean = stopping || rtmpStream == null
+    private inner class Destination(val index: Int, val platform: Platform) : ConnectChecker {
+        var state = StreamState.CONNECTING
+        /** Llegó a estar en vivo en esta sesión (la clave funciona). */
+        var everConnected = false
+        /** Ya lo desconectamos nosotros (se cayó o se detuvo todo). */
+        var stopped = false
+        var kbps = 0
+        var dropped = 0
+        var error: String? = null
+        var adapter: QueueAwareBitrateAdapter? = null
+        /** Bitrate que pide su adaptador (0 = no pide bajar). */
+        var wantedBps = 0
 
-    override fun onConnectionStarted(url: String) {
-        // No usamos "url": lleva la clave dentro.
-        // En el hilo principal y en orden con los demás avisos (ver isStale()).
-        mainHandler.post {
-            if (isStale()) return@post
-            _streamState.value = StreamState.CONNECTING
+        fun client(): StreamBaseClient? = multiStream?.getStreamClient(MultiType.RTMP, index)
+
+        /**
+         * true si un aviso ya no sirve: el servicio se detiene o este destino
+         * ya se cortó. Los avisos pueden llegar TARDE; si los aplicáramos, la
+         * pantalla podría quedarse en "Conectando…" sin transmisión.
+         */
+        private fun stale() = stopping || multiStream == null || stopped
+
+        override fun onConnectionStarted(url: String) {
+            // No usamos "url": lleva la clave dentro.
+            mainHandler.post {
+                if (stale()) return@post
+                state = StreamState.CONNECTING
+                publishDestinations()
+            }
+        }
+
+        override fun onConnectionSuccess() {
+            mainHandler.post {
+                if (stale()) return@post
+                state = StreamState.LIVE
+                everConnected = true
+                error = null
+                // El tiempo "en vivo" empieza con el primer destino que conecta;
+                // una reconexión no lo reinicia.
+                _liveClock.compareAndSet(null, ElapsedClock.startedNow())
+                // RootEncoder gasta un reintento en cada reconexión y no los devuelve
+                // al conectar: sin esto, tras 3 caídas superadas la 4.ª sería definitiva.
+                client()?.setReTries(MAX_RETRIES)
+                // Tras conectar (o reconectar) su adaptador empieza de cero, al máximo.
+                adapter?.reset()
+                wantedBps = 0
+                applyEncoderBitrate()
+                publishDestinations()
+                if (_isRecording.value) {
+                    updateNotification(getString(R.string.notif_streaming_recording))
+                }
+            }
+        }
+
+        override fun onConnectionFailed(reason: String) {
+            mainHandler.post {
+                if (stale()) return@post
+                // Si el servidor colgó al recibir la clave y este destino nunca
+                // estuvo en vivo, reintentar con la misma clave no sirve.
+                if (ConnectionErrors.looksLikeKeyRejected(reason, everConnected)) {
+                    onDestinationLost(this, getString(R.string.stream_key_rejected))
+                    return@post
+                }
+                // Reintentamos unas veces antes de dar este destino por caído.
+                val c = client()
+                if (c != null && c.reTry(RETRY_DELAY_MS, reason)) {
+                    state = StreamState.CONNECTING
+                    publishDestinations()
+                } else {
+                    onDestinationLost(this, reason)
+                }
+            }
+        }
+
+        override fun onNewBitrate(bitrate: Long) {
+            // Llega cada ~1 s: aprovechamos para leer sus cuadros perdidos reales.
+            mainHandler.post {
+                if (stale()) return@post
+                kbps = (bitrate / 1000).toInt()
+                try {
+                    client()?.let {
+                        dropped = (it.getDroppedVideoFrames() + it.getDroppedAudioFrames()).toInt()
+                    }
+                } catch (_: Exception) {
+                }
+                publishDestinations()
+            }
+        }
+
+        /** Cada ~1 s, el estado de SU cola de envío (para el bitrate adaptativo). */
+        override fun onStreamingStats(report: StreamingStatsReport) {
+            mainHandler.post {
+                if (stale() || state != StreamState.LIVE) return@post
+                adapter?.onStreamingStats(report)
+            }
+        }
+
+        override fun onDisconnect() {
+            // Llega también cuando NOSOTROS cortamos (entonces stopped = true).
+            mainHandler.post {
+                if (!stale() && (state == StreamState.LIVE || state == StreamState.CONNECTING)) {
+                    onDestinationLost(this, getString(R.string.stream_disconnected))
+                }
+            }
+        }
+
+        override fun onAuthError() {
+            mainHandler.post {
+                if (!stale()) onDestinationLost(this, getString(R.string.auth_error))
+            }
+        }
+
+        override fun onAuthSuccess() {
+            // Nada que hacer: la conexión continúa.
         }
     }
 
-    override fun onConnectionSuccess() {
-        // También en el hilo principal: si "conectado" no esperara su turno,
-        // un "conectando" anterior todavía en cola podría pisarlo.
-        mainHandler.post {
-            if (isStale()) return@post
-            _streamState.value = StreamState.LIVE
-            // El tiempo "en vivo" empieza en la primera conexión; una reconexión no lo reinicia.
-            _liveClock.compareAndSet(null, ElapsedClock.startedNow())
-            // RootEncoder gasta un reintento en cada reconexión y no los devuelve
-            // al conectar: sin esto, tras 3 caídas superadas la 4.ª sería definitiva.
-            // Así cada caída nueva vuelve a tener sus MAX_RETRIES intentos.
-            rtmpStream?.getStreamClient()?.setReTries(MAX_RETRIES)
-            // Tras conectar (o reconectar) el adaptador empieza de cero, al máximo.
-            bitrateAdapter?.reset()
-            if (_isRecording.value) {
-                updateNotification(getString(R.string.notif_streaming_recording))
-            }
-        }
-    }
-
-    override fun onConnectionFailed(reason: String) {
-        mainHandler.post {
-            // Si el servidor colgó al recibir la clave y nunca estuvimos en vivo,
-            // reintentar con la misma clave no sirve: avisamos de una vez.
-            // (_liveClock solo se llena tras conectar con éxito.)
-            if (!stopping && ConnectionErrors.looksLikeKeyRejected(
-                    reason, everConnected = _liveClock.value != null
-                )
-            ) {
-                onStreamLost(getString(R.string.stream_key_rejected))
-                return@post
-            }
-            val client = rtmpStream?.getStreamClient()
-            // Reintentamos unas veces antes de dar la transmisión por caída.
-            if (!stopping && client != null && client.reTry(RETRY_DELAY_MS, reason)) {
-                _streamState.value = StreamState.CONNECTING
-            } else {
-                onStreamLost(reason)
-            }
-        }
-    }
-
-    override fun onNewBitrate(bitrate: Long) {
-        _bitrateKbps.value = (bitrate / 1000).toInt()
-        // Aprovechamos este aviso (cada ~1 s) para leer los cuadros perdidos reales.
-        try {
-            rtmpStream?.getStreamClient()?.let { client ->
-                _droppedFrames.value =
-                    (client.getDroppedVideoFrames() + client.getDroppedAudioFrames()).toInt()
-            }
-        } catch (_: Exception) {
-        }
-    }
-
-    /** RootEncoder manda aquí cada ~1 s el estado de la cola de envío. */
-    override fun onStreamingStats(report: StreamingStatsReport) {
-        if (stopping || _streamState.value != StreamState.LIVE) return
-        bitrateAdapter?.onStreamingStats(report)
-    }
-
-    override fun onDisconnect() {
-        // Llega también cuando NOSOTROS cortamos; solo cuenta si no lo esperábamos.
-        mainHandler.post {
-            val state = _streamState.value
-            if (!stopping && (state == StreamState.LIVE || state == StreamState.CONNECTING) &&
-                rtmpStream?.isStreaming == true
-            ) {
-                onStreamLost(getString(R.string.stream_disconnected))
-            }
-        }
-    }
-
-    override fun onAuthError() {
-        mainHandler.post { onStreamLost(getString(R.string.auth_error)) }
-    }
-
-    override fun onAuthSuccess() {
-        // Nada que hacer: la conexión continúa.
+    /** "Oyente" vacío para cuando solo se graba (MultiStream exige al menos uno). */
+    private object NoStreamChecker : ConnectChecker {
+        override fun onConnectionStarted(url: String) {}
+        override fun onConnectionSuccess() {}
+        override fun onConnectionFailed(reason: String) {}
+        override fun onNewBitrate(bitrate: Long) {}
+        override fun onDisconnect() {}
+        override fun onAuthError() {}
+        override fun onAuthSuccess() {}
     }
 
     // ------------------------------------------------ notificación / primer plano
@@ -709,7 +837,7 @@ class CaptureService : Service(), ConnectChecker {
 
     override fun onDestroy() {
         super.onDestroy()
-        if (rtmpStream != null) stopAll(keepFailedState = false)
+        if (multiStream != null) stopAll(keepFailedState = false)
     }
 
     companion object {
@@ -732,7 +860,10 @@ class CaptureService : Service(), ConnectChecker {
         const val EXTRA_WIDTH = "width"
         const val EXTRA_HEIGHT = "height"
         const val EXTRA_RECORD = "record"
-        const val EXTRA_ENDPOINT = "endpoint"
+        /** Plataformas de cada destino (nombres de [Platform]), en el mismo orden que las URLs. */
+        const val EXTRA_PLATFORMS = "platforms"
+        /** URLs con clave de cada destino: solo por Intent interno, nunca se guardan. */
+        const val EXTRA_ENDPOINTS = "endpoints"
 
         // ---- Estado observable por la interfaz ----
         private val _isRecording = MutableStateFlow(false)
@@ -760,8 +891,13 @@ class CaptureService : Service(), ConnectChecker {
         private val _isStreamingSession = MutableStateFlow(false)
         val isStreamingSession: StateFlow<Boolean> = _isStreamingSession
 
+        /** Estado general: en vivo si al menos un destino lo está (ver [Destinations.overall]). */
         private val _streamState = MutableStateFlow(StreamState.IDLE)
         val streamState: StateFlow<StreamState> = _streamState
+
+        /** Cómo va cada destino (vacío si no se transmite). */
+        private val _destinations = MutableStateFlow<List<DestinationStatus>>(emptyList())
+        val destinationStatus: StateFlow<List<DestinationStatus>> = _destinations
 
         private val _bitrateKbps = MutableStateFlow(0)
         val bitrateKbps: StateFlow<Int> = _bitrateKbps

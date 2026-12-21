@@ -67,6 +67,7 @@ import com.free.camrecstudio.streaming.Platform
 import com.free.camrecstudio.streaming.StreamKeyStore
 import com.free.camrecstudio.streaming.StreamPrefs
 import com.free.camrecstudio.streaming.StreamState
+import com.free.camrecstudio.streaming.StreamTarget
 import com.free.camrecstudio.ui.rememberElapsedText
 import com.free.camrecstudio.ui.AudioOptions
 import com.free.camrecstudio.ui.DeviceWarningBanner
@@ -124,7 +125,7 @@ class MainActivity : ComponentActivity() {
     private var onOverlayResult: (() -> Unit)? = null
 
     // Qué hacer cuando el usuario conceda la captura de pantalla.
-    // La URL con clave vive solo en memoria y se borra en cuanto se usa.
+    // Las URLs con clave viven solo en memoria y se borran en cuanto se usan.
     //
     // pendingRecord y pendingIsStream se guardan si Android recrea la pantalla
     // (p. ej. al girar el teléfono con el aviso de captura abierto). La URL con
@@ -132,7 +133,7 @@ class MainActivity : ComponentActivity() {
     // en vez de empezar algo distinto de lo que el usuario pidió.
     private var pendingRecord = true
     private var pendingIsStream = false
-    private var pendingEndpoint: String? = null
+    private var pendingTargets: List<StreamTarget> = emptyList()
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -151,7 +152,7 @@ class MainActivity : ComponentActivity() {
             ActivityResultContracts.StartActivityForResult()
         ) { result ->
             if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-                if (pendingIsStream && pendingEndpoint == null) {
+                if (pendingIsStream && pendingTargets.isEmpty()) {
                     // La pantalla se recreó y la clave (que solo vive en memoria) se perdió.
                     Toast.makeText(this, R.string.stream_retry, Toast.LENGTH_LONG).show()
                 } else {
@@ -160,7 +161,7 @@ class MainActivity : ComponentActivity() {
             } else {
                 Toast.makeText(this, R.string.capture_denied, Toast.LENGTH_SHORT).show()
             }
-            pendingEndpoint = null
+            pendingTargets = emptyList()
         }
 
         overlayLauncher = registerForActivityResult(
@@ -204,12 +205,12 @@ class MainActivity : ComponentActivity() {
             // Android 9 o menor: sin este permiso no se puede escribir en Movies/CamRecStudio.
             val storageGranted = grants[Manifest.permission.WRITE_EXTERNAL_STORAGE] != false
             if (!storageGranted) {
-                pendingEndpoint = null
+                pendingTargets = emptyList()
                 Toast.makeText(this, R.string.need_storage_permission, Toast.LENGTH_LONG).show()
             } else if (micGranted) {
                 requestScreenCapture()
             } else {
-                pendingEndpoint = null
+                pendingTargets = emptyList()
                 Toast.makeText(this, R.string.need_mic_permission, Toast.LENGTH_LONG).show()
             }
         }
@@ -258,6 +259,7 @@ class MainActivity : ComponentActivity() {
         val micActive by CaptureService.micActive.collectAsState()
         val streamError by CaptureService.errorMessage.collectAsState()
         val liveClock by CaptureService.liveClock.collectAsState()
+        val destinationStatus by CaptureService.destinationStatus.collectAsState()
 
         // Una sola vez: pasar la clave antigua (texto plano) al almacén cifrado.
         LaunchedEffect(Unit) { keyStore.migrateLegacy(prefs) }
@@ -353,7 +355,7 @@ class MainActivity : ComponentActivity() {
                     onInternalChange = onInternalChange,
                     onToggleRecording = {
                         if (isRecording) stopCaptureService()
-                        else startCapture(record = true, endpoint = null)
+                        else startCapture(record = true, targets = emptyList())
                     },
                     onGoLive = { screen = Screen.STREAM },
                     onOpenSettings = { screen = Screen.SETTINGS },
@@ -407,29 +409,36 @@ class MainActivity : ComponentActivity() {
                     onBack = { screen = Screen.HOME },
                     onStart = { req: StreamRequest ->
                         // Configuración no secreta: solo en el teléfono.
-                        prefs.platform = req.platform
-                        prefs.setServer(req.platform, req.server)
+                        prefs.platforms = req.destinations.map { it.platform }
+                        prefs.platform = req.destinations.first().platform
+                        req.destinations.forEach { prefs.setServer(it.platform, it.server) }
                         prefs.rememberKey = req.rememberKey
                         prefs.alsoRecord = req.alsoRecord
 
-                        // A partir de aquí la clave se oculta en cualquier log o error.
-                        SecretRedactor.register(req.key)
-                        // La clave: cifrada si "Recordar" está marcado; si no, se borra.
+                        // A partir de aquí las claves se ocultan en cualquier log o error.
+                        req.destinations.forEach { SecretRedactor.register(it.key) }
+                        // Cada clave: cifrada si "Recordar" está marcado; si no, se borra.
                         scope.launch {
-                            if (req.rememberKey) {
-                                if (!keyStore.save(req.platform, req.key)) {
-                                    Toast.makeText(
-                                        context, R.string.key_save_failed, Toast.LENGTH_LONG
-                                    ).show()
+                            var saveFailed = false
+                            req.destinations.forEach { d ->
+                                if (req.rememberKey) {
+                                    if (!keyStore.save(d.platform, d.key)) saveFailed = true
+                                } else {
+                                    keyStore.clear(d.platform)
                                 }
-                            } else {
-                                keyStore.clear(req.platform)
+                            }
+                            if (saveFailed) {
+                                Toast.makeText(
+                                    context, R.string.key_save_failed, Toast.LENGTH_LONG
+                                ).show()
                             }
                         }
 
                         startCapture(
                             record = req.alsoRecord,
-                            endpoint = Platform.buildEndpoint(req.server, req.key)
+                            targets = req.destinations.map {
+                                StreamTarget(it.platform, Platform.buildEndpoint(it.server, it.key))
+                            }
                         )
                     },
                     modifier = pad
@@ -447,6 +456,7 @@ class MainActivity : ComponentActivity() {
                     reducedBitrateKbps = reducedKbps,
                     deviceHealth = deviceHealth,
                     liveClock = liveClock,
+                    destinations = destinationStatus,
                     onMute = { sendCaptureAction(CaptureService.ACTION_MUTE_TOGGLE) },
                     onStop = { stopCaptureService() },
                     modifier = pad
@@ -457,13 +467,13 @@ class MainActivity : ComponentActivity() {
 
     /**
      * Pide permisos (micrófono/notificaciones) y luego lanza la captura.
-     * record = grabar MP4; endpoint = URL con clave para transmitir (o null).
-     * Solo grabar, solo transmitir o ambos.
+     * record = grabar MP4; targets = destinos con su URL con clave (vacío = no transmitir).
+     * Solo grabar, solo transmitir (a 1 o 2 plataformas) o ambos.
      */
-    private fun startCapture(record: Boolean, endpoint: String?) {
+    private fun startCapture(record: Boolean, targets: List<StreamTarget>) {
         pendingRecord = record
-        pendingIsStream = endpoint != null
-        pendingEndpoint = endpoint
+        pendingIsStream = targets.isNotEmpty()
+        pendingTargets = targets
         val needed = mutableListOf<String>()
         // El micrófono solo hace falta si se captura audio (micrófono o interno).
         if (AudioSources.wantsAudio(MediaPrefs(this)) &&
@@ -624,7 +634,16 @@ class MainActivity : ComponentActivity() {
             putExtra(CaptureService.EXTRA_WIDTH, m.first)
             putExtra(CaptureService.EXTRA_HEIGHT, m.second)
             putExtra(CaptureService.EXTRA_RECORD, pendingRecord)
-            pendingEndpoint?.let { putExtra(CaptureService.EXTRA_ENDPOINT, it) }
+            if (pendingTargets.isNotEmpty()) {
+                putStringArrayListExtra(
+                    CaptureService.EXTRA_PLATFORMS,
+                    ArrayList(pendingTargets.map { it.platform.name })
+                )
+                putStringArrayListExtra(
+                    CaptureService.EXTRA_ENDPOINTS,
+                    ArrayList(pendingTargets.map { it.endpoint })
+                )
+            }
         }
         ContextCompat.startForegroundService(this, intent)
     }
