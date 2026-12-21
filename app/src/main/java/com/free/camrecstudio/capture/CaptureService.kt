@@ -28,6 +28,7 @@ import com.free.camrecstudio.streaming.ConnectionErrors
 import com.free.camrecstudio.streaming.DestinationStatus
 import com.free.camrecstudio.streaming.Destinations
 import com.free.camrecstudio.streaming.Platform
+import com.free.camrecstudio.streaming.StreamProblem
 import com.free.camrecstudio.streaming.StreamState
 import com.free.camrecstudio.streaming.StreamTarget
 import com.pedro.common.ConnectChecker
@@ -40,7 +41,9 @@ import com.pedro.library.multiple.MultiType
 import com.pedro.library.util.QueueAwareBitrateAdapter
 import com.pedro.library.util.streamclient.RtmpStreamClient
 import com.pedro.library.util.streamclient.StreamBaseClient
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -339,6 +342,7 @@ class CaptureService : Service() {
     private fun fail(message: String, streaming: Boolean) {
         _errorMessage.value = SecretRedactor.redact(message)
         if (streaming) {
+            _problems.tryEmit(StreamProblem(null, false, _errorMessage.value.orEmpty()))
             _streamState.value = StreamState.FAILED
         } else {
             Toast.makeText(this, R.string.record_error, Toast.LENGTH_LONG).show()
@@ -352,7 +356,7 @@ class CaptureService : Service() {
      * sin grabación, se detiene todo.
      * Debe llamarse en el hilo principal.
      */
-    private fun onDestinationLost(dest: Destination, reason: String) {
+    private fun onDestinationLost(dest: Destination, reason: String, keyRejected: Boolean = false) {
         val stream = multiStream ?: return
         if (stopping || dest.stopped) return
 
@@ -363,6 +367,14 @@ class CaptureService : Service() {
         dest.adapter = null
         dest.wantedBps = 0
         _errorMessage.value = dest.error
+        _problems.tryEmit(
+            StreamProblem(
+                platform = dest.platform,
+                keyRejected = keyRejected,
+                reason = dest.error.orEmpty(),
+                othersContinue = destinations.any { it !== dest && !it.stopped }
+            )
+        )
         SafeLog.w(TAG, "Transmisión caída (${dest.platform.name}): $reason")
         try {
             // Si es el último destino y se graba, RootEncoder NO apaga los codificadores.
@@ -704,7 +716,7 @@ class CaptureService : Service() {
                 // Si el servidor colgó al recibir la clave y este destino nunca
                 // estuvo en vivo, reintentar con la misma clave no sirve.
                 if (ConnectionErrors.looksLikeKeyRejected(reason, everConnected)) {
-                    onDestinationLost(this, getString(R.string.stream_key_rejected))
+                    onDestinationLost(this, getString(R.string.stream_key_rejected), keyRejected = true)
                     return@post
                 }
                 // Reintentamos unas veces antes de dar este destino por caído.
@@ -921,5 +933,12 @@ class CaptureService : Service() {
         /** Último error, ya sin claves (pasado por SecretRedactor). */
         private val _errorMessage = MutableStateFlow<String?>(null)
         val errorMessage: StateFlow<String?> = _errorMessage
+
+        /**
+         * Avisos de un solo uso (un destino falló). Sin repetición: al girar el
+         * teléfono no vuelve a salir el mismo aviso.
+         */
+        private val _problems = MutableSharedFlow<StreamProblem>(extraBufferCapacity = 4)
+        val problems: SharedFlow<StreamProblem> = _problems
     }
 }

@@ -83,7 +83,6 @@
     <string name="notif_stream_channel">Live streaming</string>
     <string name="notif_streaming">Streaming live…</string>
     <string name="auth_error">Wrong stream key.</string>
-    <string name="stream_failed">Could not connect: %1$s</string>
 
     <!-- Support the project (Settings) -->
     <string name="support_title">Support the project</string>
@@ -106,6 +105,12 @@
     <string name="notif_stream_lost_recording">Stream dropped. Recording continues…</string>
     <string name="stream_disconnected">The server closed the connection.</string>
     <string name="stream_key_rejected">The server rejected the stream key. Check that the key and server URL are correct and that live streaming is enabled on your channel.</string>
+    <string name="alert_key_rejected">Stream key rejected</string>
+    <string name="alert_key_rejected_for">%1$s rejected the stream key</string>
+    <string name="alert_stream_failed">Couldn\'t go live</string>
+    <string name="alert_stream_failed_for">Stream to %1$s stopped</string>
+    <string name="alert_others_continue">The other platform is still live</string>
+    <string name="alert_close">Close alert</string>
 
     <!-- Adaptive bitrate -->
     <string name="adaptive_bitrate_label">Adaptive bitrate</string>

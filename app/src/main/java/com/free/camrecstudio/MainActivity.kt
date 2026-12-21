@@ -77,6 +77,8 @@ import com.free.camrecstudio.ui.RecentRecordingsRow
 import com.free.camrecstudio.ui.SettingsScreen
 import com.free.camrecstudio.ui.StreamRequest
 import com.free.camrecstudio.ui.StreamScreen
+import com.free.camrecstudio.ui.StreamAlert
+import com.free.camrecstudio.ui.StreamAlertBanner
 import com.free.camrecstudio.ui.theme.Background
 import com.free.camrecstudio.ui.theme.CamRecStudioTheme
 import com.free.camrecstudio.ui.theme.RecordRed
@@ -91,7 +93,6 @@ import android.provider.MediaStore
 import androidx.activity.result.IntentSenderRequest
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -264,19 +265,13 @@ class MainActivity : ComponentActivity() {
         // Una sola vez: pasar la clave antigua (texto plano) al almacén cifrado.
         LaunchedEffect(Unit) { keyStore.migrateLegacy(prefs) }
 
-        // Aviso de error solo cuando la transmisión FALLA mientras la app está abierta.
-        // drop(1) ignora el estado que ya había al crear la pantalla: así el aviso no
-        // se repite al girar el teléfono (el servicio guarda FAILED hasta la próxima sesión).
+        // Aviso arriba cuando una transmisión falla (clave rechazada, conexión caída...).
+        // Son avisos de un solo uso: al girar el teléfono no se repiten.
+        var streamAlert by remember { mutableStateOf<StreamAlert?>(null) }
         LaunchedEffect(Unit) {
-            CaptureService.streamState.drop(1).collect { state ->
-                if (state == StreamState.FAILED) {
-                    // El error ya viene sin claves; aun así lo filtramos otra vez.
-                    val reason = SecretRedactor.redact(CaptureService.errorMessage.value)
-                    Toast.makeText(
-                        context, context.getString(R.string.stream_failed, reason),
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
+            CaptureService.problems.collect { p ->
+                // El motivo ya viene sin claves; aun así lo filtramos otra vez.
+                streamAlert = StreamAlert(p.copy(reason = SecretRedactor.redact(p.reason)))
             }
         }
 
@@ -344,6 +339,7 @@ class MainActivity : ComponentActivity() {
             )
         }
 
+        Box(Modifier.fillMaxSize()) {
         Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
             val pad = Modifier.padding(innerPadding)
             when (screen) {
@@ -462,6 +458,14 @@ class MainActivity : ComponentActivity() {
                     modifier = pad
                 )
             }
+        }
+
+        // Encima de todo, pegado arriba.
+        StreamAlertBanner(
+            alert = streamAlert,
+            onDismiss = { streamAlert = null },
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
         }
     }
 

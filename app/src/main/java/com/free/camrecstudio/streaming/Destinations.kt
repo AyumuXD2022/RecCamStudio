@@ -70,3 +70,15 @@ data class DestinationStatus(
     val kbps: Int = 0,
     val error: String? = null
 )
+
+/**
+ * Aviso de un solo uso para la interfaz: un destino falló (o falló todo al arrancar).
+ * [reason] ya viene sin claves (SecretRedactor). [platform] es null si falló todo
+ * antes de saber qué destino. [othersContinue]: otra plataforma sigue en vivo.
+ */
+data class StreamProblem(
+    val platform: Platform?,
+    val keyRejected: Boolean,
+    val reason: String,
+    val othersContinue: Boolean = false
+)
