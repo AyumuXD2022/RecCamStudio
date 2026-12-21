@@ -99,6 +99,7 @@
     <string name="notif_streaming_recording">Streaming live and recording…</string>
     <string name="notif_stream_lost_recording">Stream dropped. Recording continues…</string>
     <string name="stream_disconnected">The server closed the connection.</string>
+    <string name="stream_key_rejected">The server rejected the stream key. Check that the key and server URL are correct and that live streaming is enabled on your channel.</string>
 
     <!-- Adaptive bitrate -->
     <string name="adaptive_bitrate_label">Adaptive bitrate</string>

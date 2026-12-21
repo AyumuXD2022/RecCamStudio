@@ -99,6 +99,7 @@
     <string name="notif_streaming_recording">Transmitiendo en vivo y grabando…</string>
     <string name="notif_stream_lost_recording">Transmisión caída. La grabación continúa…</string>
     <string name="stream_disconnected">El servidor cerró la conexión.</string>
+    <string name="stream_key_rejected">El servidor rechazó la clave. Revisa que la clave y la URL del servidor sean correctas y que tu canal tenga activadas las transmisiones en vivo.</string>
 
     <!-- Bitrate adaptativo -->
     <string name="adaptive_bitrate_label">Bitrate adaptativo</string>

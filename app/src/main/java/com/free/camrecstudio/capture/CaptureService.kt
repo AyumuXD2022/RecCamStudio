@@ -24,6 +24,7 @@ import com.free.camrecstudio.recording.RecordingConfig
 import com.free.camrecstudio.recording.RecordingOutput
 import com.free.camrecstudio.security.SafeLog
 import com.free.camrecstudio.security.SecretRedactor
+import com.free.camrecstudio.streaming.ConnectionErrors
 import com.free.camrecstudio.streaming.StreamState
 import com.pedro.common.ConnectChecker
 import com.pedro.common.StreamingStatsReport
@@ -585,6 +586,16 @@ class CaptureService : Service(), ConnectChecker {
 
     override fun onConnectionFailed(reason: String) {
         mainHandler.post {
+            // Si el servidor colgó al recibir la clave y nunca estuvimos en vivo,
+            // reintentar con la misma clave no sirve: avisamos de una vez.
+            // (_liveClock solo se llena tras conectar con éxito.)
+            if (!stopping && ConnectionErrors.looksLikeKeyRejected(
+                    reason, everConnected = _liveClock.value != null
+                )
+            ) {
+                onStreamLost(getString(R.string.stream_key_rejected))
+                return@post
+            }
             val client = rtmpStream?.getStreamClient()
             // Reintentamos unas veces antes de dar la transmisión por caída.
             if (!stopping && client != null && client.reTry(RETRY_DELAY_MS, reason)) {
